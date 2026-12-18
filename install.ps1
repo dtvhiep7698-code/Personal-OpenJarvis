@@ -27,7 +27,7 @@ $env:UV_PYTHON_INSTALL_DIR = "$env:USERPROFILE\.uv\python"
 Push-Location $oj
 uv python install 3.12
 uv sync --python 3.12 --extra desktop
-uv pip install --python .venv\Scripts\python.exe psutil nvidia-ml-py
+uv pip install --python .venv\Scripts\python.exe psutil nvidia-ml-py edge-tts
 Pop-Location
 
 Write-Host "== 3/5 Add-ons" -ForegroundColor Yellow

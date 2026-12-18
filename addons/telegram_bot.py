@@ -40,16 +40,10 @@ def ask_jarvis(question: str, history: list) -> str:
     if history:
         recent = "\n".join(f"Người dùng: {q}\nJarvis: {a}" for q, a in history[-3:])
         prompt = f"(Hội thoại trước qua Telegram:\n{recent}\n)\nCâu hỏi mới: {question}"
-    env = dict(os.environ, PYTHONUTF8="1", JARVIS_SKIP_MODEL_PICK="1")
-    res = subprocess.run([str(JARVIS), "ask", "--json", "--no-stream", "-y", prompt],
-                         capture_output=True, text=True, encoding="utf-8", env=env,
-                         cwd=str(Path.home()), creationflags=NO_WINDOW, timeout=600)
-    out = res.stdout or ""
-    start = out.find("{")
-    try:
-        return json.loads(out[start:])["content"].strip() or "(Jarvis không trả lời.)"
-    except Exception:
-        return "Xin lỗi, Jarvis gặp lỗi khi trả lời. Hãy chắc rằng LM Studio đang chạy trên máy tính."
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import jarvis_ask
+
+    return jarvis_ask.ask(prompt)[0]
 
 
 def ensure_model() -> None:

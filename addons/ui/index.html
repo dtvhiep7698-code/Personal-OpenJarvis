@@ -87,6 +87,9 @@
   .ph h1 small { font-family: var(--mono); font-size: 12px; color: var(--ok); margin-left: 12px; letter-spacing: .1em; }
   .ph p { margin: 5px 0 0; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
   .ph button { background: none; border: 1px solid var(--line); color: var(--muted); font-family: var(--mono); font-size: 11px; padding: 5px 10px; cursor: pointer; letter-spacing: .1em; }
+  .langs { display: flex; border: 1px solid var(--line); }
+  .langs button { border: 0 !important; border-right: 1px solid var(--line) !important; padding: 5px 8px !important; }
+  .langs button:last-child { border-right: 0 !important; }
   .ph button:hover, .ph button.on { color: var(--gold-hi); border-color: var(--gold); }
   #log { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; }
   .msg { max-width: 86%; padding: 12px 16px 13px; border: 1px solid var(--line); background: rgba(233,184,92,.05); font-size: 17px; line-height: 1.4; white-space: pre-wrap; animation: in .25s ease-out; }
@@ -154,6 +157,7 @@
         <p id="session">Phiên: -- // Chạy cục bộ trên máy này</p>
       </div>
       <div style="display:flex; gap:8px">
+        <div class="langs" id="langs"></div>
         <button id="voiceBtn" class="on" title="Bật/tắt giọng đọc">🔊 Giọng</button>
         <button id="newBtn" title="Cuộc trò chuyện mới">Mới</button>
       </div>
@@ -178,11 +182,19 @@ const $ = (id) => document.getElementById(id);
 const log = $("log");
 let speakOn = true, busy = false, level = 0, mode = "idle"; // idle | listen | think | speak
 let audioCtx, player, playerSrc, analyser, recorder, micStream;
+let lang = localStorage.getItem("jarvis-lang") || "auto", speakToken = 0;
+const T = {
+  auto: { greet: null, ph: "[ Nhập lệnh hoặc bấm mic để nói... ]" },
+  vi: { greet: "Mọi hệ thống đã sẵn sàng. Tôi có thể giúp gì cho bạn?", ph: "[ Nhập lệnh hoặc bấm mic để nói... ]" },
+  en: { greet: "All systems are online. How can I help you?", ph: "[ Type a command or press the mic to talk... ]" },
+  es: { greet: "Todos los sistemas están listos. ¿En qué puedo ayudarte?", ph: "[ Escribe un comando o pulsa el micrófono... ]" },
+};
 
 /* ------------------------------------------------------------ helpers */
 const now = () => new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 function setMode(m) {
   mode = m;
+  fetch("/api/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: m }) }).catch(() => {});
   $("state").textContent = { idle: "Sẵn sàng", listen: "Đang nghe...", think: "Đang xử lý...", speak: "Đang nói..." }[m];
 }
 function addMsg(kind, text, tools) {
@@ -218,36 +230,52 @@ async function send(text) {
   const wait = addMsg("j", ""); wait.querySelector(".text").innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
   setMode("think");
   try {
-    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang }) });
     const data = await r.json();
     wait.remove();
     const m = addMsg("j", data.reply, data.tools);
     m.querySelector(".who span").textContent = `${now()} · ${data.seconds}s`;
-    if (speakOn) await speak(data.reply); else setMode("idle");
+    if (speakOn) await speak(data.reply, data.lang); else setMode("idle");
   } catch (e) {
     wait.remove(); addMsg("sys", "Không kết nối được tới Jarvis."); setMode("idle");
   }
   busy = false; refresh();
 }
 
-async function speak(text) {
-  ensureAudio();
-  const clean = text.replace(/https?:\/\/\S+/g, "").replace(/[*#_`>]/g, "");
-  try {
-    const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: clean }) });
-    if (!r.ok) throw new Error("tts");
-    const url = URL.createObjectURL(await r.blob());
-    const wave = document.createElement("div"); wave.className = "wave";
-    wave.innerHTML = '<canvas width="360" height="44" style="width:180px;height:22px"></canvas>';
-    log.appendChild(wave); log.scrollTop = log.scrollHeight;
-    waveCanvas = wave.querySelector("canvas");
-    player.src = url; await audioCtx.resume(); await player.play(); setMode("speak");
-    await new Promise((res) => { player.onended = res; player.onpause = res; });
-    waveCanvas = null;
-  } catch (e) { /* voice is optional */ }
-  setMode("idle");
+function chunks(text) {
+  const parts = text.replace(/https?:\/\/\S+/g, "").replace(/[*#_`>]/g, "").split(/(?<=[.!?…:;])\s+|\n+/);
+  const out = []; let cur = "";
+  for (const p of parts) {
+    if (!p.trim()) continue;
+    if (cur && (cur + " " + p).length > (out.length ? 260 : 140)) { out.push(cur); cur = p; } else cur = cur ? cur + " " + p : p;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
 }
-function stopSpeaking() { if (player && !player.paused) player.pause(); }
+const fetchAudio = (text, l) => fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: l }) })
+  .then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+
+async function speak(text, l) {
+  ensureAudio(); await audioCtx.resume();
+  const my = ++speakToken, list = chunks(text);
+  if (!list.length) return setMode("idle");
+  const wave = document.createElement("div"); wave.className = "wave";
+  wave.innerHTML = '<canvas width="360" height="44" style="width:180px;height:22px"></canvas>';
+  log.appendChild(wave); log.scrollTop = log.scrollHeight; waveCanvas = wave.querySelector("canvas");
+  let next = fetchAudio(list[0], l);
+  for (let i = 0; i < list.length && my === speakToken; i++) {
+    const blob = await next;
+    if (i + 1 < list.length) next = fetchAudio(list[i + 1], l); // prepare the next sentence while this one plays
+    if (!blob || my !== speakToken) break;
+    player.src = URL.createObjectURL(blob);
+    try { await player.play(); } catch (e) { break; }
+    setMode("speak");
+    await new Promise((res) => { player.onended = res; player.onpause = res; });
+  }
+  waveCanvas = null;
+  if (my === speakToken) setMode("idle");
+}
+function stopSpeaking() { speakToken++; if (player && !player.paused) player.pause(); if (mode === "speak") setMode("idle"); }
 
 /* ------------------------------------------------------------ voice input */
 async function toggleMic() {
@@ -258,8 +286,8 @@ async function toggleMic() {
   catch (e) { addMsg("sys", "Không mở được micro. Hãy cho phép trình duyệt dùng micro."); return; }
   const src = audioCtx.createMediaStreamSource(micStream);
   const micAn = audioCtx.createAnalyser(); micAn.fftSize = 512; src.connect(micAn);
-  const chunks = []; recorder = new MediaRecorder(micStream, { mimeType: "audio/webm" });
-  recorder.ondataavailable = (e) => chunks.push(e.data);
+  const recChunks = []; recorder = new MediaRecorder(micStream, { mimeType: "audio/webm" });
+  recorder.ondataavailable = (e) => recChunks.push(e.data);
   let heard = false, quietSince = performance.now(); const start = performance.now();
   const buf = new Uint8Array(micAn.fftSize);
   const watch = () => {
@@ -276,7 +304,7 @@ async function toggleMic() {
     micStream.getTracks().forEach((t) => t.stop()); $("mic").classList.remove("rec"); level = 0;
     if (!heard) { setMode("idle"); return; }
     setMode("think");
-    const fd = new FormData(); fd.append("audio", new Blob(chunks, { type: "audio/webm" }), "in.webm");
+    const fd = new FormData(); fd.append("audio", new Blob(recChunks, { type: "audio/webm" }), "in.webm"); fd.append("lang", lang);
     try {
       const r = await fetch("/api/stt", { method: "POST", body: fd }); const { text } = await r.json();
       if (text) send(text); else { addMsg("sys", "Không nghe rõ, bạn nói lại nhé."); setMode("idle"); }
@@ -393,9 +421,29 @@ addEventListener("keydown", (e) => {
 setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("vi-VN", { hour12: false }); }, 1000);
 setInterval(refresh, 4000);
 function greet() {
-  const h = new Date().getHours(); const g = h < 11 ? "Chào buổi sáng" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối";
-  addMsg("j", `${g}. Mọi hệ thống đã sẵn sàng. Tôi có thể giúp gì cho bạn?`);
+  const h = new Date().getHours();
+  const g = { vi: h < 11 ? "Chào buổi sáng" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối",
+              en: h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening",
+              es: h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches" };
+  const l = lang === "auto" ? "vi" : lang;
+  addMsg("j", `${g[l]}. ${T[l].greet}`);
 }
+function setLang(l) {
+  lang = l; localStorage.setItem("jarvis-lang", l);
+  document.querySelectorAll("#langs button").forEach((b) => b.classList.toggle("on", b.dataset.l === l));
+  $("input").placeholder = T[l].ph;
+}
+[["auto", "AUTO"], ["vi", "VI"], ["en", "EN"], ["es", "ES"]].forEach(([l, label]) => {
+  const b = document.createElement("button"); b.dataset.l = l; b.textContent = label;
+  b.title = { auto: "Tự nhận ngôn ngữ", vi: "Tiếng Việt", en: "English", es: "Español" }[l];
+  b.onclick = () => setLang(l); $("langs").appendChild(b);
+});
+setLang(lang);
+// Floating orb: show it when this window is minimised, hide it when it comes back.
+const orbState = (show) => fetch("/api/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orb: show }) }).catch(() => {});
+document.addEventListener("visibilitychange", () => orbState(document.hidden));
+addEventListener("pagehide", () => navigator.sendBeacon("/api/state", new Blob([JSON.stringify({ orb: false })], { type: "application/json" })));
+orbState(false);
 $("session").textContent = `Phiên: ${new Date().toLocaleDateString("vi-VN")} // Chạy cục bộ trên máy này`;
 greet(); refresh(); $("input").focus();
 </script>

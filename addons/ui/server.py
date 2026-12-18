@@ -16,11 +16,13 @@ from datetime import datetime
 from pathlib import Path
 
 import psutil
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import jarvis_ask  # noqa: E402
 JARVIS = Path(sys.executable).with_name("jarvis.exe")
 HOME = Path.home() / ".openjarvis"
 NO_WINDOW = 0x08000000
@@ -40,8 +42,32 @@ def _config():
 
 
 # ---------------------------------------------------------------- chat
+LANG_NAMES = {"vi": "tiếng Việt", "en": "English", "es": "español"}
+
+
+def _guess_lang(text: str) -> str:
+    try:
+        import sitecustomize
+
+        return sitecustomize.guess_lang(text)
+    except Exception:
+        return "vi"
+
+
+_EN_HINT = __import__("re").compile(r"\b(the|what|what's|is|are|how|my|you|i|today|weather|please|can|do|does|tell|me|show|any|have)\b", 2)
+
+
+def _question_lang(text: str) -> str:
+    """Language of the user's question in AUTO mode ('' = let the model decide)."""
+    g = _guess_lang(text)
+    if g == "vi" or g == "es":
+        return g
+    return "en" if len(_EN_HINT.findall(text)) >= 2 else ""
+
+
 class ChatIn(BaseModel):
     text: str
+    lang: str = "auto"
 
 
 @app.post("/api/chat")
@@ -53,22 +79,15 @@ def chat(body: ChatIn):
     if _history:
         recent = "\n".join(f"Người dùng: {q}\nJarvis: {a}" for q, a in _history[-3:])
         prompt = f"(Hội thoại trước:\n{recent}\n)\nCâu hỏi mới: {question}"
-    env = dict(os.environ, PYTHONUTF8="1", JARVIS_SKIP_MODEL_PICK="1")
+    want = body.lang if body.lang in LANG_NAMES else _question_lang(question)
+    if want:
+        prompt += f"\n[Ngôn ngữ: {LANG_NAMES[want]}]"
     t0 = time.time()
-    res = subprocess.run([str(JARVIS), "ask", "--json", "--no-stream", "-y", prompt],
-                         capture_output=True, text=True, encoding="utf-8", env=env,
-                         cwd=str(Path.home()), creationflags=NO_WINDOW, timeout=600)
-    out = res.stdout or ""
-    try:
-        data = json.loads(out[out.find("{"):])
-        reply = (data.get("content") or "").strip() or "(Không có câu trả lời.)"
-        tools = [t.get("tool_name") for t in data.get("tool_results", [])]
-    except Exception:
-        reply = "Xin lỗi, tôi gặp lỗi khi trả lời. Hãy kiểm tra LM Studio đang chạy."
-        tools = []
+    reply, tools = jarvis_ask.ask(prompt)
     _history.append((question, reply))
     del _history[:-6]
-    return {"reply": reply, "tools": tools, "seconds": round(time.time() - t0, 1)}
+    lang = body.lang if body.lang in LANG_NAMES else _guess_lang(reply)
+    return {"reply": reply, "tools": tools, "lang": lang, "seconds": round(time.time() - t0, 1)}
 
 
 @app.post("/api/reset")
@@ -79,7 +98,7 @@ def reset():
 
 # ---------------------------------------------------------------- speech
 @app.post("/api/stt")
-async def stt(audio: UploadFile = File(...)):
+async def stt(audio: UploadFile = File(...), lang: str = Form("auto")):
     global _whisper
     data = await audio.read()
     path = Path(tempfile.gettempdir()) / "jarvis-ui-input.webm"
@@ -91,14 +110,20 @@ async def stt(audio: UploadFile = File(...)):
 
             _whisper = WhisperModel(cfg.model or "small", device=cfg.device or "cpu",
                                     compute_type=cfg.compute_type or "int8")
-        segments, _ = _whisper.transcribe(str(path), language=cfg.language or "vi",
-                                          beam_size=5)
+        if lang in LANG_NAMES:
+            kw = {"language": lang}
+            if lang != "vi":
+                kw["initial_prompt"] = None
+        else:  # auto-detect; no Vietnamese hint so English/Spanish are recognised
+            kw = {"language": None, "initial_prompt": None}
+        segments, info = _whisper.transcribe(str(path), beam_size=5, **kw)
         text = " ".join(s.text.strip() for s in segments).strip()
-    return {"text": text}
+    return {"text": text, "lang": getattr(info, "language", "")}
 
 
 class TtsIn(BaseModel):
     text: str
+    lang: str = ""
 
 
 @app.post("/api/tts")
@@ -106,11 +131,45 @@ def tts(body: TtsIn):
     from openjarvis.speech._tts_discovery import get_tts_backend
 
     cfg = _config().speech
+    text = body.text[:2500]
     try:
-        result = get_tts_backend(cfg.tts_backend).synthesize(body.text[:2500], voice_id=cfg.voice_id)
+        result = get_tts_backend(cfg.tts_backend).synthesize(text, voice_id=cfg.voice_id)
+        audio, engine = result.audio, (result.metadata or {}).get("backend", cfg.tts_backend)
+        if engine == "edge-tts" and body.lang in LANG_NAMES:  # fallback: honour chosen language
+            import sitecustomize
+
+            audio = sitecustomize.edge_tts_bytes(text, body.lang)
     except Exception as exc:
         return JSONResponse({"error": type(exc).__name__}, status_code=502)
-    return Response(result.audio, media_type="audio/mpeg")
+    return Response(audio, media_type="audio/mpeg", headers={"X-TTS-Engine": engine})
+
+
+# ---------------------------------------------------------------- floating orb
+_ui = {"mode": "idle", "orb": False, "orb_proc": None}
+
+
+class StateIn(BaseModel):
+    mode: str = ""
+    orb: bool | None = None
+
+
+@app.post("/api/state")
+def set_state(body: StateIn):
+    if body.mode:
+        _ui["mode"] = body.mode
+    if body.orb is not None:
+        _ui["orb"] = body.orb
+        proc = _ui["orb_proc"]
+        if body.orb and (proc is None or proc.poll() is not None):
+            pyw = Path(sys.executable).with_name("pythonw.exe")
+            _ui["orb_proc"] = subprocess.Popen([str(pyw), str(HERE / "orb.py")], cwd=str(HERE),
+                                               creationflags=NO_WINDOW)
+    return {"mode": _ui["mode"], "orb": _ui["orb"]}
+
+
+@app.get("/api/state")
+def get_state():
+    return {"mode": _ui["mode"], "orb": _ui["orb"]}
 
 
 # ---------------------------------------------------------------- status

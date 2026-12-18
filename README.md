@@ -10,8 +10,10 @@ Jarvis-VI turns [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) into a v
 
 | Area | What it does |
 |---|---|
-| **Voice** | Speech-to-text with faster-whisper (Vietnamese, CPU int8) and natural speech with ElevenLabs. Picks the headset mic automatically, including when it is plugged in after startup. |
-| **Sci-fi HUD** | A local web interface (FastAPI + Canvas) with an animated core that reacts to the voice, live CPU/GPU/VRAM/RAM readouts, voice input and tool-call badges. Opens with **Ctrl+Alt+J**. |
+| **Voice** | Speech-to-text with faster-whisper (CPU int8) and natural speech with ElevenLabs. When the ElevenLabs quota runs out it falls back automatically to free Microsoft Edge neural voices. Picks the headset mic automatically, including when it is plugged in after startup. |
+| **Languages** | Vietnamese, English and Spanish. In AUTO mode Jarvis answers in the language you speak or type, and VI / EN / ES buttons force a language for speech recognition, replies and voice. |
+| **Sci-fi HUD** | A local web interface (FastAPI + Canvas) with an animated core that reacts to the voice, live CPU/GPU/VRAM/RAM readouts, voice input and tool-call badges. Long answers are spoken sentence by sentence, so speech starts in about 2 s. Opens with **Ctrl+Alt+J**. |
+| **Floating orb** | Minimising the HUD leaves an animated, transparent, always-on-top orb in the screen corner. It reacts while Jarvis thinks or speaks. Click to bring Jarvis back, drag to move, right-click to hide. |
 | **Email** | Summarises unread mail from several Gmail inboxes over IMAP. Read-only: messages stay unread. |
 | **Google Calendar** | Lists upcoming events and adds new ones (OAuth 2.0, scoped to calendar events only). |
 | **Alarms & reminders** | Real alarms with repeat rules, backed by Windows Task Scheduler. They wake the PC from sleep, survive restarts and ring with sound plus a spoken message. |
@@ -33,11 +35,13 @@ flowchart LR
     BR["Morning briefing<br/>(Task Scheduler 07:00)"]
     OJ["OpenJarvis agent<br/>(orchestrator, tool calling)"]
     LM["LM Studio<br/>Gemma 4 E4B on RTX 2060"]
+    ORB["Floating orb<br/>Win32 layered window"]
     MCP["Jarvis-VI MCP server<br/>18 tools"]
     STT["faster-whisper<br/>(vi, VAD, filters)"]
     TS["Windows Task Scheduler<br/>alarms / reminders"]
   end
   HUD --> STT
+  HUD -. state .-> ORB
   HUD --> OJ
   CLI --> STT
   CLI --> OJ
@@ -47,7 +51,7 @@ flowchart LR
   OJ <-- "JSON-RPC over stdio" --> MCP
   MCP --> TS
   MCP --> EXT["Gmail IMAP · Google Calendar API · Open-Meteo<br/>Google News · FX rates"]
-  OJ --> TTS["ElevenLabs TTS"]
+  OJ --> TTS["ElevenLabs TTS<br/>(fallback: Edge neural voices)"]
 ```
 
 - **Agent:** OpenJarvis's `orchestrator` agent does the tool calling, with a Vietnamese system prompt.
@@ -60,7 +64,11 @@ These are problems that came up while building the project, and how each was sol
 
 - **6 GB of VRAM:** Gemma 4 E4B fills the RTX 2060, so speech recognition runs on the CPU (int8). The launcher loads the model only if it is not already resident, which avoids duplicate copies.
 - **Whisper hallucinations on silence:** Whisper produced phantom YouTube outros ("Hãy subscribe cho kênh…"). The fix adds VAD filtering, `condition_on_previous_text=False`, a vocabulary prompt, and a segment filter on `no_speech_prob` / `avg_logprob` plus known phrases. Silence and noise now transcribe to an empty string.
-- **Model "thinking" tokens:** Gemma spent its whole token budget reasoning, so replies came back empty. Batch jobs now send `reasoning_effort: "none"`, which cut a reply from 30 s of hidden reasoning to about 2 s.
+- **Model "thinking" tokens:** Gemma spent its token budget reasoning silently. An import hook in `sitecustomize` makes every LM Studio request send `reasoning_effort: "none"`, which cut a typical tool-using answer from about 25 s to 12-15 s.
+- **Tool calls written as text:** without thinking, the small model sometimes replied `news(limit=3)` instead of calling the tool. [`jarvis_ask.py`](addons/jarvis_ask.py) detects this, retries once with a nudge, and only then falls back to thinking mode.
+- **TTS quota and latency:** ElevenLabs failures are caught inside the TTS backend and answered by Edge neural voices, with the voice picked by detected language. The HUD splits replies into sentences and fetches the next one while the current one plays.
+- **Floating orb without extra dependencies:** the orb is a per-pixel-alpha Win32 layered window driven through `ctypes`, with frames rendered by Pillow and NumPy (supersampled, premultiplied BGRA), so its glow blends over any background.
+- **Parallel briefing:** weather, calendar, email, to-dos and news are fetched concurrently, taking 2.8 s instead of about 15 s.
 - **Hot-plugged headset:** the default input was a silent virtual Steam mic. A `sitecustomize` hook re-scans audio devices before every recording and prefers the configured headset.
 - **Model refused to use the internet:** a small model would claim it was "offline". Dedicated tools (exchange rates, news) and explicit prompt rules made tool use reliable.
 - **Reliability over memory:** the model used to "remember" reminders only in conversation. Alarms are now OS scheduled tasks with `WakeToRun`, persisted in JSON and listable or cancellable by voice.
@@ -68,7 +76,7 @@ These are problems that came up while building the project, and how each was sol
 
 ## Tech stack
 
-Python 3.12 · OpenJarvis · LM Studio (Gemma 4 E4B) · faster-whisper · ElevenLabs · FastAPI · HTML5 Canvas / Web Audio / MediaRecorder · Model Context Protocol · Gmail IMAP · Google Calendar API (OAuth 2.0) · Telegram Bot API · Windows Task Scheduler · PowerShell
+Python 3.12 · OpenJarvis · LM Studio (Gemma 4 E4B) · faster-whisper · ElevenLabs · edge-tts · FastAPI · Win32 API (ctypes) · Pillow/NumPy · HTML5 Canvas / Web Audio / MediaRecorder · Model Context Protocol · Gmail IMAP · Google Calendar API (OAuth 2.0) · Telegram Bot API · Windows Task Scheduler · PowerShell
 
 ## Install
 
@@ -107,11 +115,13 @@ addons/
   reminders/alarm.py    alarm ringer (sound, popup, speech)
   reminders/fire.py     reminder notification + speech
   ui/server.py          HUD backend (chat, STT, TTS, system status)
-  ui/index.html         HUD front end (Canvas animation, voice input)
+  ui/index.html         HUD front end (Canvas animation, voice input, language switch)
+  ui/orb.py             floating orb (Win32 layered window)
+  jarvis_ask.py         shared ask helper with tool-call retry
   briefing.py           morning briefing
   telegram_bot.py       Telegram bridge
   connect_*.py          account setup with hidden credential prompts
-patches/sitecustomize.py  mic auto-selection and Whisper accuracy fixes
+patches/sitecustomize.py  no-thinking speed patch, TTS fallback, mic auto-selection, Whisper fixes
 config/config.example.toml
 start-jarvis.ps1        launcher (voice | chat | ui)
 install.ps1             one-command install

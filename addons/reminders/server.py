@@ -553,20 +553,27 @@ def remember(fact: str) -> str:
 
 
 def daily_briefing() -> str:
-    """Gather today's weather, calendar, unread email and top news."""
-    parts = [f"Bây giờ là {datetime.now().strftime('%H:%M, %A %d/%m/%Y')}."]
-    for label, fn in (("THỜI TIẾT", lambda: weather()),
-                      ("LỊCH HÔM NAY", lambda: calendar_events(days=1)),
-                      ("VIỆC CẦN LÀM", lambda: list_notes(kind="todo")),
-                      ("EMAIL CHƯA ĐỌC", lambda: unread_emails(hours=16, limit=6)),
-                      ("TIN TỨC", lambda: news(limit=5))):
+    """Gather today's weather, calendar, unread email and top news (in parallel)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    jobs = (("THỜI TIẾT", lambda: weather()),
+            ("LỊCH HÔM NAY", lambda: calendar_events(days=1)),
+            ("VIỆC CẦN LÀM", lambda: list_notes(kind="todo")),
+            ("EMAIL CHƯA ĐỌC", lambda: unread_emails(hours=16, limit=6)),
+            ("TIN TỨC", lambda: news(limit=5)))
+
+    def run(job):
+        label, fn = job
         try:
-            parts.append(f"{label}:\n{fn()}")
+            return f"{label}:\n{fn()}"
         except RuntimeError as exc:
-            parts.append(f"{label}: {exc}")
+            return f"{label}: {exc}"
         except Exception as exc:
-            parts.append(f"{label}: không lấy được ({type(exc).__name__}).")
-    return "\n\n".join(parts)
+            return f"{label}: không lấy được ({type(exc).__name__})."
+
+    with ThreadPoolExecutor(len(jobs)) as ex:
+        parts = list(ex.map(run, jobs))
+    return f"Bây giờ là {datetime.now().strftime('%H:%M, %A %d/%m/%Y')}.\n\n" + "\n\n".join(parts)
 
 
 TOOLS = [
