@@ -75,8 +75,8 @@ Python 3.12 · OpenJarvis · LM Studio (Gemma 4 E4B) · faster-whisper · Eleven
 Requirements: Windows 10/11, Git, [LM Studio](https://lmstudio.ai) with `google/gemma-4-e4b` (about 6 GB of VRAM, or a strong integrated GPU), and an ElevenLabs API key.
 
 ```powershell
-git clone https://github.com/<your-username>/jarvis-vi.git
-cd jarvis-vi
+git clone https://github.com/dtvhiep7698-code/Personal-OpenJarvis.git
+cd Personal-OpenJarvis
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
