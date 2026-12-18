@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+*.log
+# never commit credentials or personal data
+*.env
+.env*
+telegram.json
+connectors/
+*token*.json
+notes.json
+alarms.json
+reminders.json
+memory_facts.jsonl
+*.mp3
+*.wav

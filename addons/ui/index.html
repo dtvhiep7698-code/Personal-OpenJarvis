@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050505;
+    --panel: rgba(22, 18, 10, 0.72);
+    --gold: #e9b85c;
+    --gold-hi: #ffd98a;
+    --gold-dim: #8a6a33;
+    --gold-faint: rgba(233, 184, 92, 0.14);
+    --line: rgba(233, 184, 92, 0.35);
+    --text: #f3e6c8;
+    --muted: #a8946b;
+    --ok: #9fe07a;
+    --warn: #ff8a5c;
+    --mono: "Share Tech Mono", ui-monospace, monospace;
+    --head: "Orbitron", "Rajdhani", sans-serif;
+    --body: "Rajdhani", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--body); overflow: hidden; }
+  body::before { /* grid */
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(233,184,92,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(233,184,92,0.05) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse at 35% 50%, #000 30%, transparent 85%);
+  }
+  body::after { /* scanlines */
+    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .25;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.35) 0 1px, transparent 1px 3px);
+  }
+  .frame { position: fixed; inset: 14px; border: 1px solid var(--line); pointer-events: none; }
+  .frame::before, .frame::after { content: ""; position: absolute; width: 10px; height: 40px; border: solid var(--gold-dim); top: 45%; }
+  .frame::before { left: -1px; border-width: 0 0 0 3px; }
+  .frame::after { right: -1px; border-width: 0 3px 0 0; }
+
+  /* ---------- top bar ---------- */
+  header {
+    position: fixed; top: 14px; left: 14px; right: 14px; height: 44px;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+    font-family: var(--mono); font-size: 13px; letter-spacing: .08em; color: var(--gold);
+  }
+  .tab { padding: 10px 26px 10px 20px; border-bottom: 1px solid var(--line); clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); background: linear-gradient(90deg, var(--gold-faint), transparent); width: max-content; }
+  .clock { padding: 8px 40px; border: 1px solid var(--line); border-top: 0; font-size: 18px; color: var(--gold-hi); clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 16px 100%); background: rgba(233,184,92,.06); position: relative; }
+  .clock::before, .clock::after { content: "////"; position: absolute; top: 9px; font-size: 11px; color: var(--gold-dim); letter-spacing: -1px; }
+  .clock::before { left: -54px; } .clock::after { right: -54px; }
+  .sys { justify-self: end; display: flex; gap: 22px; padding: 10px 20px; }
+  .sys b { color: var(--gold-hi); font-weight: 400; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); margin-right: 6px; vertical-align: 1px; }
+  .dot.off { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+
+  /* ---------- layout ---------- */
+  main { position: fixed; inset: 72px 34px 34px 34px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 46%); gap: 28px; }
+
+  /* ---------- core (left) ---------- */
+  .core { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+  #orb { width: min(100%, 62vh); aspect-ratio: 1; cursor: pointer; }
+  .stat { position: absolute; font-family: var(--mono); font-size: 12px; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+  .stat b { display: block; font-family: var(--head); font-size: 17px; color: var(--gold-hi); letter-spacing: .05em; margin-top: 3px; }
+  .stat::after { content: ""; position: absolute; height: 1px; width: 90px; background: linear-gradient(90deg, var(--line), transparent); top: 50%; }
+  .s1 { top: 9%; left: 4%; } .s1::after { left: 100%; margin-left: 10px; transform: rotate(20deg); transform-origin: left; }
+  .s2 { top: 9%; right: 4%; text-align: right; } .s2::after { right: 100%; margin-right: 10px; transform: rotate(-20deg); transform-origin: right; background: linear-gradient(270deg, var(--line), transparent); }
+  .s3 { bottom: 24%; left: 4%; } .s3::after { left: 100%; margin-left: 10px; transform: rotate(-20deg); transform-origin: left; }
+  .s4 { bottom: 24%; right: 4%; text-align: right; } .s4::after { right: 100%; margin-right: 10px; transform: rotate(20deg); transform-origin: right; background: linear-gradient(270deg, var(--line), transparent); }
+  .title { font-family: var(--head); font-weight: 900; font-size: clamp(34px, 5vw, 64px); letter-spacing: .14em; color: var(--gold-hi); text-shadow: 0 0 18px rgba(233,184,92,.55), 0 0 2px #fff6; margin-top: 4px; }
+  .subtitle { font-family: var(--mono); font-size: 13px; letter-spacing: .18em; color: var(--muted); text-transform: uppercase; }
+  #state { color: var(--gold); }
+  .links { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
+  .chip { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; padding: 5px 10px; border: 1px solid var(--line); color: var(--muted); background: rgba(233,184,92,.04); text-transform: uppercase; }
+  .chip.on { color: var(--gold-hi); border-color: var(--gold); }
+
+  /* ---------- chat (right) ---------- */
+  .panel { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(6px); box-shadow: 0 0 40px rgba(233,184,92,.07), inset 0 0 60px rgba(0,0,0,.4); }
+  .corner { position: absolute; width: 28px; height: 28px; border: 2px solid var(--gold); filter: drop-shadow(0 0 4px var(--gold)); }
+  .c1 { top: -8px; left: -8px; border-width: 2px 0 0 2px; } .c2 { top: -8px; right: -8px; border-width: 2px 2px 0 0; }
+  .c3 { bottom: -8px; left: -8px; border-width: 0 0 2px 2px; } .c4 { bottom: -8px; right: -8px; border-width: 0 2px 2px 0; }
+  .ph { padding: 16px 22px 12px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-start; }
+  .ph h1 { margin: 0; font-family: var(--head); font-size: 17px; letter-spacing: .1em; color: var(--gold-hi); font-weight: 700; }
+  .ph h1 small { font-family: var(--mono); font-size: 12px; color: var(--ok); margin-left: 12px; letter-spacing: .1em; }
+  .ph p { margin: 5px 0 0; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
+  .ph button { background: none; border: 1px solid var(--line); color: var(--muted); font-family: var(--mono); font-size: 11px; padding: 5px 10px; cursor: pointer; letter-spacing: .1em; }
+  .ph button:hover, .ph button.on { color: var(--gold-hi); border-color: var(--gold); }
+  #log { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; }
+  .msg { max-width: 86%; padding: 12px 16px 13px; border: 1px solid var(--line); background: rgba(233,184,92,.05); font-size: 17px; line-height: 1.4; white-space: pre-wrap; animation: in .25s ease-out; }
+  .msg .who { font-family: var(--head); font-size: 12px; letter-spacing: .14em; color: var(--gold); margin-bottom: 5px; display: flex; justify-content: space-between; gap: 16px; }
+  .msg .who span { font-family: var(--mono); color: var(--gold-dim); letter-spacing: .06em; }
+  .msg.j { align-self: flex-start; border-left: 3px solid var(--gold); }
+  .msg.u { align-self: flex-end; background: rgba(233,184,92,.12); border-color: var(--gold-dim); }
+  .msg.u .text::before { content: "> "; color: var(--gold); }
+  .msg.sys { align-self: center; font-family: var(--mono); font-size: 12px; color: var(--muted); border-style: dashed; padding: 6px 12px; }
+  .tools { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .tools i { font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--gold-dim); border: 1px solid rgba(233,184,92,.2); padding: 1px 6px; letter-spacing: .06em; }
+  .typing { display: inline-flex; gap: 5px; }
+  .typing i { width: 7px; height: 7px; background: var(--gold); border-radius: 50%; animation: blink 1s infinite; }
+  .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+  .wave { align-self: flex-start; padding: 8px 14px; border: 1px solid var(--line); background: rgba(233,184,92,.05); }
+  .wave canvas { display: block; }
+  .quick { display: flex; gap: 8px; padding: 0 22px 10px; flex-wrap: wrap; }
+  .quick button { background: rgba(233,184,92,.05); border: 1px solid var(--line); color: var(--muted); font-family: var(--body); font-size: 14px; font-weight: 600; padding: 4px 11px; cursor: pointer; }
+  .quick button:hover { color: var(--gold-hi); border-color: var(--gold); }
+  .bar { margin: 0 18px 18px; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border: 1px solid var(--gold-dim); background: rgba(0,0,0,.35); box-shadow: inset 0 0 18px rgba(233,184,92,.06); }
+  .bar:focus-within { border-color: var(--gold); box-shadow: 0 0 14px rgba(233,184,92,.25); }
+  #input { flex: 1; background: none; border: 0; outline: 0; color: var(--text); font-family: var(--mono); font-size: 15px; letter-spacing: .04em; }
+  #input::placeholder { color: var(--gold-dim); text-transform: uppercase; }
+  .ib { width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 1px solid transparent; color: var(--gold); cursor: pointer; border-radius: 50%; }
+  .ib:hover { border-color: var(--line); color: var(--gold-hi); }
+  .ib svg { width: 22px; height: 22px; }
+  #mic.rec { color: #1a1200; background: var(--gold); box-shadow: 0 0 18px var(--gold); animation: pulse 1.2s infinite; }
+  #meter { width: 90px; height: 28px; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes blink { 50% { opacity: .2; } }
+  @keyframes pulse { 50% { box-shadow: 0 0 4px var(--gold); } }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } .core { display: none; } }
+</style>
+</head>
+<body>
+<div class="frame"></div>
+<header>
+  <div class="tab">OPENJARVIS // AI CORE</div>
+  <div class="clock" id="clock">--:--:--</div>
+  <div class="sys">
+    <span>CPU: <b id="cpu">--</b></span>
+    <span>GPU: <b id="gpu">--</b></span>
+    <span>RAM: <b id="ram">--</b></span>
+    <span><i class="dot" id="netdot"></i><b id="net">--</b></span>
+  </div>
+</header>
+
+<main>
+  <section class="core">
+    <canvas id="orb" title="Bấm để dừng giọng nói"></canvas>
+    <div class="stat s1">Mô hình<b id="model">--</b></div>
+    <div class="stat s2">Bộ nhớ<b id="facts">--</b></div>
+    <div class="stat s3">Công cụ<b id="tools">--</b></div>
+    <div class="stat s4">VRAM<b id="vram">--</b></div>
+    <div class="title">J.A.R.V.I.S.</div>
+    <div class="subtitle">Trợ lý AI cá nhân // Trạng thái: <span id="state">Sẵn sàng</span></div>
+    <div class="links" id="links"></div>
+  </section>
+
+  <section class="panel">
+    <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+    <div class="ph">
+      <div>
+        <h1>JARVIS // TRỢ LÝ AI <small id="online">● ONLINE</small></h1>
+        <p id="session">Phiên: -- // Chạy cục bộ trên máy này</p>
+      </div>
+      <div style="display:flex; gap:8px">
+        <button id="voiceBtn" class="on" title="Bật/tắt giọng đọc">🔊 Giọng</button>
+        <button id="newBtn" title="Cuộc trò chuyện mới">Mới</button>
+      </div>
+    </div>
+    <div id="log"></div>
+    <div class="quick" id="quick"></div>
+    <div class="bar">
+      <button class="ib" id="mic" title="Nói (Ctrl+Space)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <input id="input" autocomplete="off" placeholder="[ Nhập lệnh hoặc bấm mic để nói... ]">
+      <canvas id="meter" width="180" height="56"></canvas>
+      <button class="ib" id="send" title="Gửi (Enter)">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 22 12 3 3.5l2.8 7.1L15 12l-9.2 1.4z"/></svg>
+      </button>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $("log");
+let speakOn = true, busy = false, level = 0, mode = "idle"; // idle | listen | think | speak
+let audioCtx, player, playerSrc, analyser, recorder, micStream;
+
+/* ------------------------------------------------------------ helpers */
+const now = () => new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+function setMode(m) {
+  mode = m;
+  $("state").textContent = { idle: "Sẵn sàng", listen: "Đang nghe...", think: "Đang xử lý...", speak: "Đang nói..." }[m];
+}
+function addMsg(kind, text, tools) {
+  const d = document.createElement("div");
+  d.className = "msg " + kind;
+  if (kind !== "sys") {
+    d.innerHTML = `<div class="who">${kind === "j" ? "JARVIS:" : "BẠN:"}<span>${now()}</span></div><div class="text"></div>`;
+    d.querySelector(".text").textContent = text;
+    if (tools && tools.length) {
+      const t = document.createElement("div"); t.className = "tools";
+      [...new Set(tools)].forEach((n) => { const i = document.createElement("i"); i.textContent = "⚙ " + n; t.appendChild(i); });
+      d.appendChild(t);
+    }
+  } else d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  return d;
+}
+function ensureAudio() {
+  if (audioCtx) return;
+  audioCtx = new AudioContext();
+  analyser = audioCtx.createAnalyser(); analyser.fftSize = 512;
+  player = new Audio(); playerSrc = audioCtx.createMediaElementSource(player);
+  playerSrc.connect(analyser); analyser.connect(audioCtx.destination);
+}
+
+/* ------------------------------------------------------------ chat */
+async function send(text) {
+  text = (text || "").trim();
+  if (!text || busy) return;
+  stopSpeaking();
+  busy = true; $("input").value = "";
+  addMsg("u", text);
+  const wait = addMsg("j", ""); wait.querySelector(".text").innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+  setMode("think");
+  try {
+    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+    const data = await r.json();
+    wait.remove();
+    const m = addMsg("j", data.reply, data.tools);
+    m.querySelector(".who span").textContent = `${now()} · ${data.seconds}s`;
+    if (speakOn) await speak(data.reply); else setMode("idle");
+  } catch (e) {
+    wait.remove(); addMsg("sys", "Không kết nối được tới Jarvis."); setMode("idle");
+  }
+  busy = false; refresh();
+}
+
+async function speak(text) {
+  ensureAudio();
+  const clean = text.replace(/https?:\/\/\S+/g, "").replace(/[*#_`>]/g, "");
+  try {
+    const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: clean }) });
+    if (!r.ok) throw new Error("tts");
+    const url = URL.createObjectURL(await r.blob());
+    const wave = document.createElement("div"); wave.className = "wave";
+    wave.innerHTML = '<canvas width="360" height="44" style="width:180px;height:22px"></canvas>';
+    log.appendChild(wave); log.scrollTop = log.scrollHeight;
+    waveCanvas = wave.querySelector("canvas");
+    player.src = url; await audioCtx.resume(); await player.play(); setMode("speak");
+    await new Promise((res) => { player.onended = res; player.onpause = res; });
+    waveCanvas = null;
+  } catch (e) { /* voice is optional */ }
+  setMode("idle");
+}
+function stopSpeaking() { if (player && !player.paused) player.pause(); }
+
+/* ------------------------------------------------------------ voice input */
+async function toggleMic() {
+  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  if (busy) return;
+  stopSpeaking(); ensureAudio(); await audioCtx.resume();
+  try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { addMsg("sys", "Không mở được micro. Hãy cho phép trình duyệt dùng micro."); return; }
+  const src = audioCtx.createMediaStreamSource(micStream);
+  const micAn = audioCtx.createAnalyser(); micAn.fftSize = 512; src.connect(micAn);
+  const chunks = []; recorder = new MediaRecorder(micStream, { mimeType: "audio/webm" });
+  recorder.ondataavailable = (e) => chunks.push(e.data);
+  let heard = false, quietSince = performance.now(); const start = performance.now();
+  const buf = new Uint8Array(micAn.fftSize);
+  const watch = () => {
+    if (recorder.state !== "recording") return;
+    micAn.getByteTimeDomainData(buf);
+    let s = 0; for (const v of buf) s += (v - 128) ** 2;
+    const rms = Math.sqrt(s / buf.length) / 128; level = Math.min(1, rms * 6);
+    const t = performance.now();
+    if (rms > 0.04) { heard = true; quietSince = t; }
+    if ((heard && t - quietSince > 1500) || t - start > 20000 || (!heard && t - start > 8000)) recorder.stop();
+    else requestAnimationFrame(watch);
+  };
+  recorder.onstop = async () => {
+    micStream.getTracks().forEach((t) => t.stop()); $("mic").classList.remove("rec"); level = 0;
+    if (!heard) { setMode("idle"); return; }
+    setMode("think");
+    const fd = new FormData(); fd.append("audio", new Blob(chunks, { type: "audio/webm" }), "in.webm");
+    try {
+      const r = await fetch("/api/stt", { method: "POST", body: fd }); const { text } = await r.json();
+      if (text) send(text); else { addMsg("sys", "Không nghe rõ, bạn nói lại nhé."); setMode("idle"); }
+    } catch (e) { addMsg("sys", "Lỗi nhận dạng giọng nói."); setMode("idle"); }
+  };
+  recorder.start(); $("mic").classList.add("rec"); setMode("listen"); watch();
+}
+
+/* ------------------------------------------------------------ status */
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    $("cpu").textContent = Math.round(s.cpu) + "%";
+    $("ram").textContent = `${s.ram_used}/${s.ram_total} GB`;
+    $("gpu").textContent = s.gpu ? `${s.gpu.util}% · ${s.gpu.temp}°C` : "--";
+    $("vram").textContent = s.gpu ? `${s.gpu.mem_used} / ${s.gpu.mem_total} GB` : "--";
+    $("model").textContent = (s.model.split("/").pop() || "").toUpperCase();
+    $("facts").textContent = `${s.memory_facts} điều`;
+    $("tools").textContent = `${s.tools} công cụ`;
+    $("net").textContent = s.engine_online ? "AI ONLINE" : "AI OFFLINE";
+    $("netdot").classList.toggle("off", !s.engine_online);
+    $("online").textContent = s.engine_online ? "● ONLINE" : "● ĐANG KHỞI ĐỘNG";
+    $("online").style.color = s.engine_online ? "" : "var(--warn)";
+    const chips = [
+      [`Email ×${s.mailboxes}`, s.mailboxes > 0], ["Lịch Google", s.calendar], ["Telegram", s.telegram],
+      [`Báo thức ×${s.alarms}`, s.alarms > 0], [`Nhắc nhở ×${s.reminders}`, s.reminders > 0], [`Việc cần làm ×${s.todos}`, s.todos > 0],
+    ];
+    $("links").innerHTML = chips.map(([t, on]) => `<span class="chip ${on ? "on" : ""}">${t}</span>`).join("");
+  } catch (e) { $("netdot").classList.add("off"); }
+}
+
+/* ------------------------------------------------------------ orb */
+const orb = $("orb"), og = orb.getContext("2d");
+let waveCanvas = null;
+const rings = Array.from({ length: 9 }, (_, i) => ({
+  r: 0.18 + i * 0.085, w: i % 3 === 0 ? 2.2 : 1, speed: (i % 2 ? 1 : -1) * (0.08 + Math.random() * 0.25),
+  segs: Array.from({ length: 3 + (i % 4) }, () => [Math.random() * 6.28, 0.3 + Math.random() * 1.6]), a: 0.25 + Math.random() * 0.5,
+}));
+const dust = Array.from({ length: 140 }, () => ({ a: Math.random() * 6.28, r: 0.1 + Math.random() * 0.85, s: (Math.random() - 0.5) * 0.004, z: Math.random() }));
+function resize() { const d = devicePixelRatio || 1; orb.width = orb.clientWidth * d; orb.height = orb.clientHeight * d; }
+addEventListener("resize", resize); resize();
+
+function drawOrb(t) {
+  const W = orb.width, R = W / 2 * 0.92, c = W / 2;
+  og.clearRect(0, 0, W, W);
+  // audio level from speech output
+  if (mode === "speak" && analyser) {
+    const b = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(b);
+    let s = 0; for (const v of b) s += (v - 128) ** 2; level = Math.min(1, Math.sqrt(s / b.length) / 128 * 5);
+    if (waveCanvas) drawWave(waveCanvas, b);
+  } else if (mode !== "listen") level *= 0.9;
+  const spin = mode === "think" ? 4 : mode === "idle" ? 1 : 2;
+  const glow = 0.85 + level * 0.9 + (mode === "think" ? 0.25 * Math.sin(t / 180) : 0);
+  og.save(); og.translate(c, c); og.globalCompositeOperation = "lighter";
+  // core glow
+  const g = og.createRadialGradient(0, 0, 0, 0, 0, R * (0.55 + level * 0.25));
+  g.addColorStop(0, `rgba(255,240,200,${0.95 * glow})`); g.addColorStop(0.12, `rgba(255,205,120,${0.7 * glow})`);
+  g.addColorStop(0.45, `rgba(233,160,60,${0.18 * glow})`); g.addColorStop(1, "rgba(233,160,60,0)");
+  og.fillStyle = g; og.beginPath(); og.arc(0, 0, R, 0, 6.29); og.fill();
+  // sphere meridians / parallels
+  og.strokeStyle = `rgba(233,184,92,${0.18 + level * 0.2})`; og.lineWidth = W / 900;
+  for (let k = 0; k < 7; k++) {
+    const rx = Math.abs(Math.cos(t / 4000 * spin + k * 0.45)) * R * 0.86;
+    og.beginPath(); og.ellipse(0, 0, rx, R * 0.86, 0, 0, 6.29); og.stroke();
+  }
+  for (let k = -3; k <= 3; k++) { const y = k * R * 0.24; const rx = Math.sqrt(Math.max(0, (R * 0.86) ** 2 - y * y)); og.beginPath(); og.ellipse(0, y, rx, rx * 0.12, 0, 0, 6.29); og.stroke(); }
+  // tilted orbit
+  og.strokeStyle = `rgba(255,215,140,${0.5 + level * 0.4})`; og.lineWidth = W / 400;
+  og.beginPath(); og.ellipse(0, 0, R * 0.98, R * 0.2, -0.08, 0, 6.29); og.stroke();
+  // rotating ring segments
+  rings.forEach((rg, i) => {
+    const rad = R * rg.r * (1 + level * 0.04 * (i % 3));
+    og.strokeStyle = `rgba(255,${200 + i * 4},${110 + i * 8},${rg.a * (0.7 + level * 0.6)})`; og.lineWidth = rg.w * W / 700;
+    rg.segs.forEach(([st, len]) => { const a = st + t / 1000 * rg.speed * spin; og.beginPath(); og.arc(0, 0, rad, a, a + len); og.stroke(); });
+  });
+  // tick ring
+  og.strokeStyle = "rgba(233,184,92,.45)"; og.lineWidth = W / 1000;
+  for (let k = 0; k < 120; k++) { const a = k / 120 * 6.283 + t / 30000; const r1 = R * 0.995, r2 = R * (k % 10 ? 0.975 : 0.94); og.beginPath(); og.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); og.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); og.stroke(); }
+  // dust
+  dust.forEach((p) => { p.a += p.s * spin; const x = Math.cos(p.a) * p.r * R, y = Math.sin(p.a) * p.r * R * 0.9; og.fillStyle = `rgba(255,220,150,${0.25 + p.z * 0.5})`; og.fillRect(x, y, W / 600, W / 600); });
+  og.restore();
+  // side equaliser bars
+  og.fillStyle = "rgba(233,184,92,.5)";
+  for (let k = 0; k < 18; k++) {
+    const h = (0.2 + 0.8 * Math.abs(Math.sin(t / 300 + k * 0.7)) * (0.25 + level)) * W * 0.035, y = c + (k - 9) * W * 0.014;
+    og.fillRect(W * 0.005, y, h, W * 0.005); og.fillRect(W - W * 0.005 - h, y, h, W * 0.005);
+  }
+  drawMeter(t);
+  requestAnimationFrame(drawOrb);
+}
+function drawWave(cv, b) {
+  const x = cv.getContext("2d"), w = cv.width, h = cv.height; x.clearRect(0, 0, w, h); x.fillStyle = "#e9b85c";
+  for (let i = 0; i < 60; i++) { const v = Math.abs(b[Math.floor(i * b.length / 60)] - 128) / 128; const bh = Math.max(2, v * h * 2.2); x.fillRect(i * 6, (h - bh) / 2, 3, bh); }
+}
+function drawMeter(t) {
+  const cv = $("meter"), x = cv.getContext("2d"), w = cv.width, h = cv.height; x.clearRect(0, 0, w, h); x.fillStyle = "rgba(233,184,92,.75)";
+  for (let i = 0; i < 30; i++) { const v = (0.12 + level * (0.5 + 0.5 * Math.sin(t / 90 + i * 1.3))) * Math.exp(-((i - 15) ** 2) / 120); const bh = Math.max(2, v * h); x.fillRect(i * 6, (h - bh) / 2, 3, bh); }
+}
+requestAnimationFrame(drawOrb);
+
+/* ------------------------------------------------------------ wiring */
+$("send").onclick = () => send($("input").value);
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter") send($("input").value); });
+$("mic").onclick = toggleMic;
+orb.onclick = stopSpeaking;
+$("voiceBtn").onclick = () => { speakOn = !speakOn; $("voiceBtn").classList.toggle("on", speakOn); $("voiceBtn").textContent = speakOn ? "🔊 Giọng" : "🔇 Tắt giọng"; if (!speakOn) stopSpeaking(); };
+$("newBtn").onclick = async () => { await fetch("/api/reset", { method: "POST" }); log.innerHTML = ""; greet(); };
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.code === "Space") { e.preventDefault(); toggleMic(); }
+  if (e.key === "Escape") { stopSpeaking(); if (recorder && recorder.state === "recording") recorder.stop(); }
+});
+["Bản tin hôm nay", "Thời tiết hôm nay?", "Tuần này tôi có lịch gì?", "Tóm tắt email chưa đọc", "Tin tức mới nhất", "Tôi có báo thức nào?"]
+  .forEach((q) => { const b = document.createElement("button"); b.textContent = q; b.onclick = () => send(q); $("quick").appendChild(b); });
+setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("vi-VN", { hour12: false }); }, 1000);
+setInterval(refresh, 4000);
+function greet() {
+  const h = new Date().getHours(); const g = h < 11 ? "Chào buổi sáng" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối";
+  addMsg("j", `${g}. Mọi hệ thống đã sẵn sàng. Tôi có thể giúp gì cho bạn?`);
+}
+$("session").textContent = `Phiên: ${new Date().toLocaleDateString("vi-VN")} // Chạy cục bộ trên máy này`;
+greet(); refresh(); $("input").focus();
+</script>
+</body>
+</html>
