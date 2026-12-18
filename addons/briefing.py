@@ -82,16 +82,16 @@ def main() -> None:
         return
     out = Path.home() / ".openjarvis" / "last_briefing.txt"
     out.write_text(text, encoding="utf-8")
-    tg = Path.home() / ".openjarvis" / "telegram.json"
-    if tg.exists():  # also send it to the phone
+    zl = Path.home() / ".openjarvis" / "zalo.json"
+    if zl.exists():  # also send it to the phone via Zalo
         try:
             import json
 
             import httpx
 
-            c = json.loads(tg.read_text(encoding="utf-8"))
-            httpx.post(f"https://api.telegram.org/bot{c['token']}/sendMessage",
-                       json={"chat_id": c["chat_id"], "text": "☀️ Bản tin sáng\n\n" + text}, timeout=30)
+            c = json.loads(zl.read_text(encoding="utf-8"))
+            httpx.post(f"https://bot-api.zaloplatforms.com/bot{c['token']}/sendMessage",
+                       json={"chat_id": c["chat_id"], "text": ("☀️ Bản tin sáng\n\n" + text)[:2000]}, timeout=30)
         except Exception:
             pass
     env = dict(os.environ, JARVIS_REMINDER=text[:250] + ("…" if len(text) > 250 else ""))

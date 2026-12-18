@@ -1,4 +1,4 @@
-"""Ask Jarvis one question through the OpenJarvis CLI (shared by the HUD and Telegram).
+"""Ask Jarvis one question through the OpenJarvis CLI (shared by the HUD and the Zalo bridge).
 
 Thinking is off by default for speed (see patches/sitecustomize.py). A small model
 without thinking sometimes writes a tool call as plain text, e.g. "news(limit=3)",

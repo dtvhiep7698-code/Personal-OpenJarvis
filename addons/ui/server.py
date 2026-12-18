@@ -231,7 +231,7 @@ def status():
         "tools": len(tools),
         "mailboxes": mailboxes,
         "calendar": (HOME / "connectors" / "jarvis_calendar.json").exists(),
-        "telegram": (HOME / "telegram.json").exists(),
+        "zalo": (HOME / "zalo.json").exists(),
         "memory_facts": facts,
         "alarms": _count_json("alarms.json"),
         "reminders": _count_json("reminders.json"),

@@ -246,6 +246,9 @@ class Orb:
             return
         t = time.time() - self.t0
         mode = state["mode"]
+        self.tick = getattr(self, "tick", 0) + 1
+        if mode == "idle" and self.tick % 2:  # idle: ~9 fps is plenty, halves CPU
+            return
         target = 0.5 + 0.4 * math.sin(t * 9) if mode == "speak" else (0.3 if mode == "listen" else 0.0)
         state["level"] += (target - state["level"]) * 0.2
         data = render(t, mode, max(0.0, state["level"]))

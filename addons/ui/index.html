@@ -329,7 +329,7 @@ async function refresh() {
     $("online").textContent = s.engine_online ? "● ONLINE" : "● ĐANG KHỞI ĐỘNG";
     $("online").style.color = s.engine_online ? "" : "var(--warn)";
     const chips = [
-      [`Email ×${s.mailboxes}`, s.mailboxes > 0], ["Lịch Google", s.calendar], ["Telegram", s.telegram],
+      [`Email ×${s.mailboxes}`, s.mailboxes > 0], ["Lịch Google", s.calendar], ["Zalo", s.zalo],
       [`Báo thức ×${s.alarms}`, s.alarms > 0], [`Nhắc nhở ×${s.reminders}`, s.reminders > 0], [`Việc cần làm ×${s.todos}`, s.todos > 0],
     ];
     $("links").innerHTML = chips.map(([t, on]) => `<span class="chip ${on ? "on" : ""}">${t}</span>`).join("");

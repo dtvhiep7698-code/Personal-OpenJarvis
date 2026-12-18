@@ -4,7 +4,7 @@
 
 Jarvis-VI turns [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) into a voice assistant that speaks Vietnamese. It runs on a normal Windows gaming PC. The language model runs **locally on the GPU**, so your conversations, email and notes never go to a cloud AI. Jarvis can listen, talk back, read your inbox, manage your calendar, set real alarms, remember things about you, and greet you each morning with a spoken briefing.
 
-> Vietnamese summary: Trợ lý AI nói tiếng Việt, chạy trên máy tính cá nhân (mô hình AI chạy cục bộ trên card đồ họa). Jarvis nghe và nói, đọc email, xem và thêm lịch Google, đặt báo thức thật, ghi nhớ thông tin, đọc bản tin buổi sáng và trả lời qua Telegram.
+> Vietnamese summary: Trợ lý AI nói tiếng Việt, chạy trên máy tính cá nhân (mô hình AI chạy cục bộ trên card đồ họa). Jarvis nghe và nói, đọc email, xem và thêm lịch Google, đặt báo thức thật, ghi nhớ thông tin, đọc bản tin buổi sáng và trả lời qua Zalo.
 
 ## Features
 
@@ -17,12 +17,12 @@ Jarvis-VI turns [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) into a v
 | **Email** | Summarises unread mail from several Gmail inboxes over IMAP. Read-only: messages stay unread. |
 | **Google Calendar** | Lists upcoming events and adds new ones (OAuth 2.0, scoped to calendar events only). |
 | **Alarms & reminders** | Real alarms with repeat rules, backed by Windows Task Scheduler. They wake the PC from sleep, survive restarts and ring with sound plus a spoken message. |
-| **Morning briefing** | At 07:00 it gathers weather, calendar, to-dos, email and news, has the local model write a 170-word spoken summary, then reads it aloud and sends it to Telegram. |
+| **Morning briefing** | At 07:00 it gathers weather, calendar, to-dos, email and news, has the local model write a 170-word spoken summary, then reads it aloud and sends it to Zalo. |
 | **Memory** | Long-term facts about the user ("my mother's birthday is 5 March") are injected into later conversations. |
 | **Notes & to-dos** | "Ghi lại: mua sữa", "Hôm nay tôi cần làm gì?" |
 | **Live information** | Weather (Open-Meteo), exchange rates, Vietnamese news (Google News RSS), web search. |
 | **Desktop control** | Opens installed apps (including Store apps) and websites, and searches YouTube or Google. |
-| **Telegram** | Chat with Jarvis from your phone. Only the paired account gets answers. |
+| **Zalo** | Chat with Jarvis from your phone through a Zalo Bot (Zalo Bot Platform API). Only the paired Zalo account gets answers. |
 
 ## Architecture
 
@@ -31,7 +31,7 @@ flowchart LR
   subgraph PC["Windows PC (all local)"]
     HUD["Jarvis HUD<br/>FastAPI + Canvas<br/>Ctrl+Alt+J"]
     CLI["Voice console<br/>jarvis chat --voice"]
-    TG["Telegram bridge"]
+    TG["Zalo bridge"]
     BR["Morning briefing<br/>(Task Scheduler 07:00)"]
     OJ["OpenJarvis agent<br/>(orchestrator, tool calling)"]
     LM["LM Studio<br/>Gemma 4 E4B on RTX 2060"]
@@ -72,11 +72,11 @@ These are problems that came up while building the project, and how each was sol
 - **Hot-plugged headset:** the default input was a silent virtual Steam mic. A `sitecustomize` hook re-scans audio devices before every recording and prefers the configured headset.
 - **Model refused to use the internet:** a small model would claim it was "offline". Dedicated tools (exchange rates, news) and explicit prompt rules made tool use reliable.
 - **Reliability over memory:** the model used to "remember" reminders only in conversation. Alarms are now OS scheduled tasks with `WakeToRun`, persisted in JSON and listable or cancellable by voice.
-- **Security:** credentials are entered through hidden prompts, never in chat. Google access is limited to calendar scopes. The HUD binds to `127.0.0.1`. The Telegram bot answers a single paired chat id, and secrets stay out of the repo (see `.gitignore`).
+- **Security:** credentials are entered through hidden prompts, never in chat. Google access is limited to calendar scopes. The HUD binds to `127.0.0.1`. The Zalo bot answers a single paired chat id, and secrets stay out of the repo (see `.gitignore`).
 
 ## Tech stack
 
-Python 3.12 · OpenJarvis · LM Studio (Gemma 4 E4B) · faster-whisper · ElevenLabs · edge-tts · FastAPI · Win32 API (ctypes) · Pillow/NumPy · HTML5 Canvas / Web Audio / MediaRecorder · Model Context Protocol · Gmail IMAP · Google Calendar API (OAuth 2.0) · Telegram Bot API · Windows Task Scheduler · PowerShell
+Python 3.12 · OpenJarvis · LM Studio (Gemma 4 E4B) · faster-whisper · ElevenLabs · edge-tts · FastAPI · Win32 API (ctypes) · Pillow/NumPy · HTML5 Canvas / Web Audio / MediaRecorder · Model Context Protocol · Gmail IMAP · Google Calendar API (OAuth 2.0) · Zalo Bot API · Windows Task Scheduler · PowerShell
 
 ## Install
 
@@ -93,7 +93,7 @@ Then connect accounts (each script asks for secrets with hidden input):
 ```powershell
 & "$env:USERPROFILE\OpenJarvis\.venv\Scripts\python.exe" "$env:USERPROFILE\OpenJarvis\addons\connect_gmail.py"
 & "$env:USERPROFILE\OpenJarvis\.venv\Scripts\python.exe" "$env:USERPROFILE\OpenJarvis\addons\connect_calendar.py"
-& "$env:USERPROFILE\OpenJarvis\.venv\Scripts\python.exe" "$env:USERPROFILE\OpenJarvis\addons\connect_telegram.py"
+& "$env:USERPROFILE\OpenJarvis\.venv\Scripts\python.exe" "$env:USERPROFILE\OpenJarvis\addons\connect_zalo.py"
 ```
 
 **Second machine (laptop):** run the same installer. If the laptop has no strong GPU, set `engine.lmstudio.host` in `~/.openjarvis/config.toml` to the PC's address (`http://<pc-ip>:1234`) and turn on *Serve on local network* in LM Studio.
@@ -119,7 +119,7 @@ addons/
   ui/orb.py             floating orb (Win32 layered window)
   jarvis_ask.py         shared ask helper with tool-call retry
   briefing.py           morning briefing
-  telegram_bot.py       Telegram bridge
+  zalo_bot.py           Zalo bridge (Zalo Bot Platform, long polling)
   connect_*.py          account setup with hidden credential prompts
 patches/sitecustomize.py  no-thinking speed patch, TTS fallback, mic auto-selection, Whisper fixes
 config/config.example.toml

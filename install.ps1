@@ -8,7 +8,7 @@
 #   3. Copies the Jarvis-VI add-ons, launcher and Whisper patch into place.
 #   4. Writes ~/.openjarvis/config.toml (only if you don't have one) and mcp_servers.json.
 #   5. Creates shortcuts: Ctrl+Alt+J (HUD) and Ctrl+Alt+V (voice).
-# Secrets (ElevenLabs key, Gmail app passwords, Google/Telegram tokens) are NOT copied:
+# Secrets (ElevenLabs key, Gmail app passwords, Google/Zalo tokens) are NOT copied:
 # enter them again on each machine.
 $ErrorActionPreference = "Stop"
 $repo = $PSScriptRoot
@@ -56,5 +56,5 @@ Write-Host ""
 Write-Host "Done. Next steps:" -ForegroundColor Green
 Write-Host " - Install LM Studio, download google/gemma-4-e4b (or point engine.lmstudio.host at another PC)."
 Write-Host " - Set your ElevenLabs key:  [Environment]::SetEnvironmentVariable('ELEVENLABS_API_KEY','...','User')"
-Write-Host " - Connect accounts: addons\connect_gmail.py, connect_calendar.py, connect_telegram.py"
+Write-Host " - Connect accounts: addons\connect_gmail.py, connect_calendar.py, connect_zalo.py"
 Write-Host " - Press Ctrl+Alt+J to open the Jarvis HUD."
