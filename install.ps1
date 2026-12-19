@@ -56,5 +56,5 @@ Write-Host ""
 Write-Host "Done. Next steps:" -ForegroundColor Green
 Write-Host " - Install LM Studio, download google/gemma-4-e4b (or point engine.lmstudio.host at another PC)."
 Write-Host " - Set your ElevenLabs key:  [Environment]::SetEnvironmentVariable('ELEVENLABS_API_KEY','...','User')"
-Write-Host " - Connect accounts: addons\connect_gmail.py, connect_calendar.py, connect_zalo.py"
+Write-Host " - Connect accounts: addons\connect_gmail.py, connect_calendar.py, connect_zalo.py, connect_relay.py"
 Write-Host " - Press Ctrl+Alt+J to open the Jarvis HUD."

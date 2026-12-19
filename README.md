@@ -22,7 +22,7 @@ Jarvis-VI turns [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) into a v
 | **Notes & to-dos** | "Ghi lại: mua sữa", "Hôm nay tôi cần làm gì?" |
 | **Live information** | Weather (Open-Meteo), exchange rates, Vietnamese news (Google News RSS), web search. |
 | **Desktop control** | Opens installed apps (including Store apps) and websites, and searches YouTube or Google. |
-| **Zalo** | Chat with Jarvis from your phone through a Zalo Bot (Zalo Bot Platform API). Only the paired Zalo account gets answers. |
+| **Zalo** | Chat with Jarvis from your phone through a Zalo Bot (Zalo Bot Platform API). Only the paired Zalo account gets answers. An optional free Cloudflare Worker + D1 relay keeps messages sent while the PC is off or asleep, replies that Jarvis is offline, and hands them over when the PC wakes. |
 
 ## Architecture
 
@@ -120,6 +120,8 @@ addons/
   jarvis_ask.py         shared ask helper with tool-call retry
   briefing.py           morning briefing
   zalo_bot.py           Zalo bridge (Zalo Bot Platform, long polling)
+  relay/                Cloudflare Worker + D1 schema for the offline Zalo mailbox
+  connect_relay.py      deploys the relay with Wrangler and points Zalo's webhook at it
   connect_*.py          account setup with hidden credential prompts
 patches/sitecustomize.py  no-thinking speed patch, TTS fallback, mic auto-selection, Whisper fixes
 config/config.example.toml

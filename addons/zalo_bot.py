@@ -90,9 +90,31 @@ def ensure_model() -> None:
         pass
 
 
-def main() -> None:
-    conf = json.loads(CONF.read_text(encoding="utf-8"))
-    token, owner = conf["token"], str(conf["chat_id"])
+def handle(token: str, owner: str, text: str, history: list, sent_at: float | None = None) -> None:
+    """Answer one message from the owner."""
+    text = (text or "").strip()
+    if not text:
+        send(token, owner, "Hiện tôi chỉ đọc được tin nhắn chữ.")
+        return
+    if text.lower() in ("/new", "mới"):
+        history.clear()
+        send(token, owner, "Đã bắt đầu cuộc trò chuyện mới.")
+        return
+    api(token, "sendChatAction", http_timeout=20, chat_id=owner, action="typing")
+    ensure_model()
+    question = text
+    if sent_at and time.time() - sent_at > 90:  # sent while the PC was off or asleep
+        when = time.strftime("%H:%M %d/%m", time.localtime(sent_at))
+        question = (f"(Tin nhắn này được gửi lúc {when}, khi máy tính đang tắt; bây giờ là "
+                    f"{time.strftime('%H:%M %d/%m')}. Nếu là việc cần làm hoặc lời nhắc thì làm ngay.)\n{text}")
+    answer = ask_jarvis(question, history)
+    history.append((text, answer))
+    del history[:-6]
+    send(token, owner, answer)
+
+
+def run_direct(token: str, owner: str) -> None:
+    """Long-poll Zalo directly (only works while the PC is on)."""
     api(token, "deleteWebhook", http_timeout=20)
     seen: deque = deque(maxlen=200)
     history: list = []
@@ -102,29 +124,42 @@ def main() -> None:
         except Exception:
             time.sleep(10)
             continue
-        if not msg:
+        if not msg or msg.get("message_id") in seen:
             continue
-        mid = msg.get("message_id")
-        if mid in seen:
+        seen.append(msg.get("message_id"))
+        if str((msg.get("chat") or {}).get("id", "")) == owner:
+            handle(token, owner, msg.get("text") or "", history)
+
+
+def run_relay(token: str, owner: str, relay: dict) -> None:
+    """Pull messages from the Cloudflare relay, which keeps them while the PC is off."""
+    url, headers = relay["url"].rstrip("/") + "/pull", {"Authorization": f"Bearer {relay['key']}"}
+    history: list = []
+    ack = 0
+    while True:
+        try:
+            msgs = httpx.get(url, params={"ack": ack}, headers=headers, timeout=30).json().get("messages", [])
+        except Exception:
+            time.sleep(15)
             continue
-        seen.append(mid)
-        chat = str((msg.get("chat") or {}).get("id", ""))
-        text = (msg.get("text") or "").strip()
-        if chat != owner:
+        if not msgs:
+            time.sleep(4)
             continue
-        if not text:
-            send(token, owner, "Hiện tôi chỉ đọc được tin nhắn chữ.")
-            continue
-        if text.lower() in ("/new", "mới"):
-            history.clear()
-            send(token, owner, "Đã bắt đầu cuộc trò chuyện mới.")
-            continue
-        api(token, "sendChatAction", http_timeout=20, chat_id=owner, action="typing")
-        ensure_model()
-        answer = ask_jarvis(text, history)
-        history.append((text, answer))
-        del history[:-6]
-        send(token, owner, answer)
+        for m in msgs:
+            try:
+                handle(token, owner, m.get("text") or "", history, (m.get("date") or 0) / 1000 or None)
+            except Exception as exc:
+                LOG.write_text(f"{time.ctime()}: {exc!r}\n", encoding="utf-8")
+            ack = m["id"]
+
+
+def main() -> None:
+    conf = json.loads(CONF.read_text(encoding="utf-8"))
+    token, owner = conf["token"], str(conf["chat_id"])
+    if conf.get("relay"):
+        run_relay(token, owner, conf["relay"])
+    else:
+        run_direct(token, owner)
 
 
 if __name__ == "__main__":

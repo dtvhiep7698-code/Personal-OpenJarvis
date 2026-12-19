@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS inbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  message_id TEXT UNIQUE,
+  chat_id TEXT,
+  event TEXT,
+  text TEXT,
+  date INTEGER
+);
+CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT);
