@@ -45,11 +45,63 @@ def _run(prompt: str, think: bool) -> dict:
     return data
 
 
+_ARG_GEMMA = re.compile(r'(\w+)\s*:\s*(?:<\|"\|>(.*?)<\|"\|>|"([^"]*)"|([^,}]+))', re.S)
+_ARG_PY = re.compile(r"(\w+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^,)]+))", re.S)
+
+
+def _parse_fake_call(text: str):
+    """Parse 'weather{city:<|"|>Hue<|"|>}' or 'news(limit=3)' into (name, args)."""
+    m = re.match(r"^\s*`*\s*(?:call:)?\s*([a-z_]+)\s*([({].*[)}])?\s*`*\s*$", text, re.S)
+    if not m:
+        return None
+    name, body = m.group(1), m.group(2) or ""
+    rx = _ARG_GEMMA if body.startswith("{") else _ARG_PY
+    args = {}
+    for k, *vals in rx.findall(body):
+        v = next((x for x in vals if x != ""), "").strip()
+        if re.fullmatch(r"-?\d+", v):
+            v = int(v)
+        elif re.fullmatch(r"-?\d+\.\d+", v):
+            v = float(v)
+        elif v.lower() in ("true", "false"):
+            v = v.lower() == "true"
+        args[k] = v
+    return name, args
+
+
+def _run_tool_directly(reply: str):
+    """When the model wrote a tool call as text, run that tool ourselves."""
+    parsed = _parse_fake_call(reply)
+    if not parsed:
+        return None
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "reminders"))
+    import server as tools_server
+
+    name, args = parsed
+    fn = tools_server.HANDLERS.get(name)
+    if fn is None:
+        return None
+    try:
+        return name, str(fn(**args))
+    except TypeError:
+        return name, str(fn())
+
+
 def ask(prompt: str) -> tuple[str, list[str]]:
     """Return (reply, tool names used). Never raises."""
     try:
         data = _run(prompt, think=False)
         reply = (data.get("content") or "").strip()
+        if reply and _FAKE_CALL.match(reply):  # tool call written as text: run it ourselves
+            done = _run_tool_directly(reply)
+            if done:
+                name, result = done
+                follow = (f"{prompt}\n\n(Kết quả từ công cụ {name}:\n{result[:6000]}\n)\n"
+                          "Hãy trả lời người dùng dựa trên kết quả trên, không gọi thêm công cụ.")
+                data2 = _run(follow, think=False)
+                reply2 = (data2.get("content") or "").strip()
+                if reply2 and not _FAKE_CALL.match(reply2):
+                    return reply2, [name]
         if not reply or _FAKE_CALL.match(reply):  # retry fast with a nudge, then with thinking
             data = _run(prompt + _HINT, think=False)
             reply = (data.get("content") or "").strip()
