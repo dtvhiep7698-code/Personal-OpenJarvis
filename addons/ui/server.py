@@ -238,6 +238,21 @@ def status():
         "todos": notes,
         "voice": cfg.speech.tts_backend,
         "uptime": int(time.time() - _started),
+        "usage": _usage(),
+    }
+
+
+def _usage() -> dict:
+    month = datetime.now().strftime("%Y-%m")
+    try:
+        u = json.loads((HOME / "usage.json").read_text(encoding="utf-8"))
+    except Exception:
+        u = {}
+    el = u.get("elevenlabs") or {}
+    z = u.get("zalo") or {}
+    return {
+        "elevenlabs": {"used": el.get("used", 0) if el.get("month") == month else 0, "limit": el.get("limit", 10000)},
+        "zalo": {"sent": z.get("sent", 0) if z.get("month") == month else 0},
     }
 
 

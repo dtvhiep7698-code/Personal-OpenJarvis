@@ -92,6 +92,10 @@ def main() -> None:
             c = json.loads(zl.read_text(encoding="utf-8"))
             httpx.post(f"https://bot-api.zaloplatforms.com/bot{c['token']}/sendMessage",
                        json={"chat_id": c["chat_id"], "text": ("☀️ Bản tin sáng\n\n" + text)[:2000]}, timeout=30)
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from zalo_bot import count_sent
+
+            count_sent()
         except Exception:
             pass
     env = dict(os.environ, JARVIS_REMINDER=text[:250] + ("…" if len(text) > 250 else ""))

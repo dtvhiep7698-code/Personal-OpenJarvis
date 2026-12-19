@@ -24,6 +24,24 @@ API = "https://bot-api.zaloplatforms.com/bot{token}/{method}"
 MAX_TEXT = 2000
 
 
+def count_sent(n: int = 1) -> None:
+    """Count messages the bot sent this month (Zalo has a monthly bot quota)."""
+    try:
+        import datetime
+
+        p = Path.home() / ".openjarvis" / "usage.json"
+        u = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        month = datetime.date.today().strftime("%Y-%m")
+        z = u.get("zalo") or {}
+        if z.get("month") != month:
+            z = {"month": month, "sent": 0}
+        z["sent"] += n
+        u["zalo"] = z
+        p.write_text(json.dumps(u), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def api(token: str, method: str, http_timeout: float = 70, **params) -> dict:
     r = httpx.post(API.format(token=token, method=method), json=params, timeout=http_timeout)
     try:
@@ -36,6 +54,7 @@ def send(token: str, chat_id: str, text: str) -> None:
     text = text.strip() or "(trống)"
     for i in range(0, len(text), MAX_TEXT):
         api(token, "sendMessage", chat_id=chat_id, text=text[i:i + MAX_TEXT])
+        count_sent()
 
 
 def next_message(token: str) -> dict | None:

@@ -76,6 +76,14 @@
   .links { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
   .chip { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; padding: 5px 10px; border: 1px solid var(--line); color: var(--muted); background: rgba(233,184,92,.04); text-transform: uppercase; }
   .chip.on { color: var(--gold-hi); border-color: var(--gold); }
+  .meters { margin-top: 14px; display: grid; gap: 6px; width: min(420px, 90%); font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .meter { display: grid; grid-template-columns: 150px 1fr auto; align-items: center; gap: 10px; cursor: help; }
+  .meter i { height: 6px; border: 1px solid var(--line); background: rgba(233,184,92,.04); position: relative; }
+  .meter u { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--gold-dim), var(--gold-hi)); box-shadow: 0 0 8px rgba(233,184,92,.5); }
+  .meter.low u { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .meter.low b { color: var(--warn); }
+  .meter.count i { visibility: hidden; }
+  .meter b { color: var(--gold-hi); font-weight: 400; min-width: 110px; text-align: right; }
 
   /* ---------- chat (right) ---------- */
   .panel { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(6px); box-shadow: 0 0 40px rgba(233,184,92,.07), inset 0 0 60px rgba(0,0,0,.4); }
@@ -139,38 +147,39 @@
 
 <main>
   <section class="core">
-    <canvas id="orb" title="Bấm để dừng giọng nói"></canvas>
-    <div class="stat s1">Mô hình<b id="model">--</b></div>
-    <div class="stat s2">Bộ nhớ<b id="facts">--</b></div>
-    <div class="stat s3">Công cụ<b id="tools">--</b></div>
+    <canvas id="orb" title="Click to stop speaking"></canvas>
+    <div class="stat s1">Model<b id="model">--</b></div>
+    <div class="stat s2">Memory<b id="facts">--</b></div>
+    <div class="stat s3">Tools<b id="tools">--</b></div>
     <div class="stat s4">VRAM<b id="vram">--</b></div>
     <div class="title">J.A.R.V.I.S.</div>
-    <div class="subtitle">Trợ lý AI cá nhân // Trạng thái: <span id="state">Sẵn sàng</span></div>
+    <div class="subtitle">Personal AI Assistant // Status: <span id="state">Ready</span></div>
     <div class="links" id="links"></div>
+    <div class="meters" id="meters"></div>
   </section>
 
   <section class="panel">
     <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
     <div class="ph">
       <div>
-        <h1>JARVIS // TRỢ LÝ AI <small id="online">● ONLINE</small></h1>
-        <p id="session">Phiên: -- // Chạy cục bộ trên máy này</p>
+        <h1>JARVIS // AI ASSISTANT <small id="online">● ONLINE</small></h1>
+        <p id="session">Session: -- // Running locally on this PC</p>
       </div>
       <div style="display:flex; gap:8px">
         <div class="langs" id="langs"></div>
-        <button id="voiceBtn" class="on" title="Bật/tắt giọng đọc">🔊 Giọng</button>
-        <button id="newBtn" title="Cuộc trò chuyện mới">Mới</button>
+        <button id="voiceBtn" class="on" title="Voice on/off">🔊 Voice</button>
+        <button id="newBtn" title="New conversation">New</button>
       </div>
     </div>
     <div id="log"></div>
     <div class="quick" id="quick"></div>
     <div class="bar">
-      <button class="ib" id="mic" title="Nói (Ctrl+Space)">
+      <button class="ib" id="mic" title="Talk (Ctrl+Space)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       </button>
-      <input id="input" autocomplete="off" placeholder="[ Nhập lệnh hoặc bấm mic để nói... ]">
+      <input id="input" autocomplete="off" placeholder="[ Type a command or press the mic to talk... ]">
       <canvas id="meter" width="180" height="56"></canvas>
-      <button class="ib" id="send" title="Gửi (Enter)">
+      <button class="ib" id="send" title="Send (Enter)">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 22 12 3 3.5l2.8 7.1L15 12l-9.2 1.4z"/></svg>
       </button>
     </div>
@@ -184,24 +193,24 @@ let speakOn = true, busy = false, level = 0, mode = "idle"; // idle | listen | t
 let audioCtx, player, playerSrc, analyser, recorder, micStream;
 let lang = localStorage.getItem("jarvis-lang") || "auto", speakToken = 0;
 const T = {
-  auto: { greet: null, ph: "[ Nhập lệnh hoặc bấm mic để nói... ]" },
+  auto: { greet: null, ph: "[ Type a command or press the mic to talk... ]" },
   vi: { greet: "Mọi hệ thống đã sẵn sàng. Tôi có thể giúp gì cho bạn?", ph: "[ Nhập lệnh hoặc bấm mic để nói... ]" },
   en: { greet: "All systems are online. How can I help you?", ph: "[ Type a command or press the mic to talk... ]" },
   es: { greet: "Todos los sistemas están listos. ¿En qué puedo ayudarte?", ph: "[ Escribe un comando o pulsa el micrófono... ]" },
 };
 
 /* ------------------------------------------------------------ helpers */
-const now = () => new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+const now = () => new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 function setMode(m) {
   mode = m;
   fetch("/api/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: m }) }).catch(() => {});
-  $("state").textContent = { idle: "Sẵn sàng", listen: "Đang nghe...", think: "Đang xử lý...", speak: "Đang nói..." }[m];
+  $("state").textContent = { idle: "Ready", listen: "Listening...", think: "Thinking...", speak: "Speaking..." }[m];
 }
 function addMsg(kind, text, tools) {
   const d = document.createElement("div");
   d.className = "msg " + kind;
   if (kind !== "sys") {
-    d.innerHTML = `<div class="who">${kind === "j" ? "JARVIS:" : "BẠN:"}<span>${now()}</span></div><div class="text"></div>`;
+    d.innerHTML = `<div class="who">${kind === "j" ? "JARVIS:" : "YOU:"}<span>${now()}</span></div><div class="text"></div>`;
     d.querySelector(".text").textContent = text;
     if (tools && tools.length) {
       const t = document.createElement("div"); t.className = "tools";
@@ -237,7 +246,7 @@ async function send(text) {
     m.querySelector(".who span").textContent = `${now()} · ${data.seconds}s`;
     if (speakOn) await speak(data.reply, data.lang); else setMode("idle");
   } catch (e) {
-    wait.remove(); addMsg("sys", "Không kết nối được tới Jarvis."); setMode("idle");
+    wait.remove(); addMsg("sys", "Cannot reach Jarvis."); setMode("idle");
   }
   busy = false; refresh();
 }
@@ -283,7 +292,7 @@ async function toggleMic() {
   if (busy) return;
   stopSpeaking(); ensureAudio(); await audioCtx.resume();
   try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch (e) { addMsg("sys", "Không mở được micro. Hãy cho phép trình duyệt dùng micro."); return; }
+  catch (e) { addMsg("sys", "Cannot open the microphone. Allow microphone access in the browser."); return; }
   const src = audioCtx.createMediaStreamSource(micStream);
   const micAn = audioCtx.createAnalyser(); micAn.fftSize = 512; src.connect(micAn);
   const recChunks = []; recorder = new MediaRecorder(micStream, { mimeType: "audio/webm" });
@@ -307,8 +316,8 @@ async function toggleMic() {
     const fd = new FormData(); fd.append("audio", new Blob(recChunks, { type: "audio/webm" }), "in.webm"); fd.append("lang", lang);
     try {
       const r = await fetch("/api/stt", { method: "POST", body: fd }); const { text } = await r.json();
-      if (text) send(text); else { addMsg("sys", "Không nghe rõ, bạn nói lại nhé."); setMode("idle"); }
-    } catch (e) { addMsg("sys", "Lỗi nhận dạng giọng nói."); setMode("idle"); }
+      if (text) send(text); else { addMsg("sys", "I didn't catch that, please say it again."); setMode("idle"); }
+    } catch (e) { addMsg("sys", "Speech recognition error."); setMode("idle"); }
   };
   recorder.start(); $("mic").classList.add("rec"); setMode("listen"); watch();
 }
@@ -322,17 +331,25 @@ async function refresh() {
     $("gpu").textContent = s.gpu ? `${s.gpu.util}% · ${s.gpu.temp}°C` : "--";
     $("vram").textContent = s.gpu ? `${s.gpu.mem_used} / ${s.gpu.mem_total} GB` : "--";
     $("model").textContent = (s.model.split("/").pop() || "").toUpperCase();
-    $("facts").textContent = `${s.memory_facts} điều`;
-    $("tools").textContent = `${s.tools} công cụ`;
+    $("facts").textContent = `${s.memory_facts} facts`;
+    $("tools").textContent = `${s.tools} tools`;
     $("net").textContent = s.engine_online ? "AI ONLINE" : "AI OFFLINE";
     $("netdot").classList.toggle("off", !s.engine_online);
-    $("online").textContent = s.engine_online ? "● ONLINE" : "● ĐANG KHỞI ĐỘNG";
+    $("online").textContent = s.engine_online ? "● ONLINE" : "● STARTING";
     $("online").style.color = s.engine_online ? "" : "var(--warn)";
     const chips = [
-      [`Email ×${s.mailboxes}`, s.mailboxes > 0], ["Lịch Google", s.calendar], ["Zalo", s.zalo],
-      [`Báo thức ×${s.alarms}`, s.alarms > 0], [`Nhắc nhở ×${s.reminders}`, s.reminders > 0], [`Việc cần làm ×${s.todos}`, s.todos > 0],
+      [`Email ×${s.mailboxes}`, s.mailboxes > 0], ["Google Calendar", s.calendar], ["Zalo", s.zalo],
+      [`Alarms ×${s.alarms}`, s.alarms > 0], [`Reminders ×${s.reminders}`, s.reminders > 0], [`To-dos ×${s.todos}`, s.todos > 0],
     ];
     $("links").innerHTML = chips.map(([t, on]) => `<span class="chip ${on ? "on" : ""}">${t}</span>`).join("");
+    const el = s.usage.elevenlabs, left = Math.max(0, el.limit - el.used), pct = el.limit ? left / el.limit * 100 : 0;
+    const row = (name, val, p, cls, tip) => `<div class="meter ${cls}" title="${tip}"><span>${name}</span>` +
+      `<i><u style="width:${Math.max(0, Math.min(100, p))}%"></u></i><b>${val}</b></div>`;
+    $("meters").innerHTML =
+      row("ElevenLabs voice", `${left.toLocaleString("en-US")} / ${el.limit.toLocaleString("en-US")}`, pct,
+          pct < 10 ? "low" : "", "Monthly ElevenLabs credits left (estimated, 1 credit ≈ 1 character). When empty, Jarvis switches to the free Microsoft Edge voice.") +
+      row("Zalo messages", `${s.usage.zalo.sent} this month`, 0, "count", "Messages the Zalo bot sent this month. Zalo limits bot messages per month; the exact number is not published.") +
+      row("Local AI (Gemma)", "Unlimited", 100, "", "The language model runs on your own GPU: no tokens, no cost.");
   } catch (e) { $("netdot").classList.add("off"); }
 }
 
@@ -410,22 +427,29 @@ $("send").onclick = () => send($("input").value);
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter") send($("input").value); });
 $("mic").onclick = toggleMic;
 orb.onclick = stopSpeaking;
-$("voiceBtn").onclick = () => { speakOn = !speakOn; $("voiceBtn").classList.toggle("on", speakOn); $("voiceBtn").textContent = speakOn ? "🔊 Giọng" : "🔇 Tắt giọng"; if (!speakOn) stopSpeaking(); };
+$("voiceBtn").onclick = () => { speakOn = !speakOn; $("voiceBtn").classList.toggle("on", speakOn); $("voiceBtn").textContent = speakOn ? "🔊 Voice" : "🔇 Muted"; if (!speakOn) stopSpeaking(); };
 $("newBtn").onclick = async () => { await fetch("/api/reset", { method: "POST" }); log.innerHTML = ""; greet(); };
 addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.code === "Space") { e.preventDefault(); toggleMic(); }
   if (e.key === "Escape") { stopSpeaking(); if (recorder && recorder.state === "recording") recorder.stop(); }
 });
-["Bản tin hôm nay", "Thời tiết hôm nay?", "Tuần này tôi có lịch gì?", "Tóm tắt email chưa đọc", "Tin tức mới nhất", "Tôi có báo thức nào?"]
-  .forEach((q) => { const b = document.createElement("button"); b.textContent = q; b.onclick = () => send(q); $("quick").appendChild(b); });
-setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("vi-VN", { hour12: false }); }, 1000);
+// Quick buttons: English labels; the question is sent in the chosen language (English in AUTO).
+[["Today's briefing", "Bản tin hôm nay", "Resumen de hoy"],
+ ["Weather today?", "Thời tiết hôm nay?", "¿Qué tiempo hace hoy?"],
+ ["My schedule this week?", "Tuần này tôi có lịch gì?", "¿Qué tengo en el calendario esta semana?"],
+ ["Summarize unread email", "Tóm tắt email chưa đọc", "Resume mis correos no leídos"],
+ ["Latest news", "Tin tức mới nhất", "Últimas noticias"],
+ ["Do I have any alarms?", "Tôi có báo thức nào?", "¿Tengo alguna alarma?"]]
+  .forEach(([en, vi, es]) => { const b = document.createElement("button"); b.textContent = en;
+    b.onclick = () => send(lang === "vi" ? vi : lang === "es" ? es : en); $("quick").appendChild(b); });
+setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("en-GB", { hour12: false }); }, 1000);
 setInterval(refresh, 4000);
 function greet() {
   const h = new Date().getHours();
   const g = { vi: h < 11 ? "Chào buổi sáng" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối",
               en: h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening",
               es: h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches" };
-  const l = lang === "auto" ? "vi" : lang;
+  const l = lang === "auto" ? "en" : lang;
   addMsg("j", `${g[l]}. ${T[l].greet}`);
 }
 function setLang(l) {
@@ -435,7 +459,7 @@ function setLang(l) {
 }
 [["auto", "AUTO"], ["vi", "VI"], ["en", "EN"], ["es", "ES"]].forEach(([l, label]) => {
   const b = document.createElement("button"); b.dataset.l = l; b.textContent = label;
-  b.title = { auto: "Tự nhận ngôn ngữ", vi: "Tiếng Việt", en: "English", es: "Español" }[l];
+  b.title = { auto: "Detect language automatically", vi: "Vietnamese", en: "English", es: "Español" }[l];
   b.onclick = () => setLang(l); $("langs").appendChild(b);
 });
 setLang(lang);
@@ -444,7 +468,7 @@ const orbState = (show) => fetch("/api/state", { method: "POST", headers: { "Con
 document.addEventListener("visibilitychange", () => orbState(document.hidden));
 addEventListener("pagehide", () => navigator.sendBeacon("/api/state", new Blob([JSON.stringify({ orb: false })], { type: "application/json" })));
 orbState(false);
-$("session").textContent = `Phiên: ${new Date().toLocaleDateString("vi-VN")} // Chạy cục bộ trên máy này`;
+$("session").textContent = `Session: ${new Date().toLocaleDateString("en-US")} // Running locally on this PC`;
 greet(); refresh(); $("input").focus();
 </script>
 </body>

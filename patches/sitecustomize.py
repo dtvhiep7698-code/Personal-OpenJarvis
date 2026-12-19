@@ -72,6 +72,30 @@ def _patch_engine(mod):
     cls._jarvis_patched = True
 
 
+def _usage_el(used_add=0, remaining=None, limit=None):
+    """Track ElevenLabs credits in ~/.openjarvis/usage.json (the API key cannot read them)."""
+    try:
+        import datetime
+        import json
+        from pathlib import Path
+
+        p = Path.home() / ".openjarvis" / "usage.json"
+        u = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        month = datetime.date.today().strftime("%Y-%m")
+        el = u.get("elevenlabs") or {}
+        if el.get("month") != month:
+            el = {"month": month, "used": 0, "limit": el.get("limit", 10000)}
+        if limit:
+            el["limit"] = limit
+        if remaining is not None:
+            el["used"] = max(0, el["limit"] - remaining)
+        el["used"] = min(el["limit"], el["used"] + used_add)
+        u["elevenlabs"] = el
+        p.write_text(json.dumps(u), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def _patch_tts(mod):
     cls = getattr(mod, "ElevenLabsTTSBackend", None) or next(
         (v for k, v in vars(mod).items() if k.endswith("Backend") and hasattr(v, "synthesize")), None)
@@ -81,8 +105,14 @@ def _patch_tts(mod):
 
     def synthesize(self, text, *a, **kw):
         try:
-            return orig(self, text, *a, **kw)
-        except Exception:
+            res = orig(self, text, *a, **kw)
+            _usage_el(used_add=len(text))
+            return res
+        except Exception as exc:
+            m_left = _re.search(r"(\d+) credits remaining", str(exc))
+            m_lim = _re.search(r"quota of (\d+)", str(exc))
+            if m_left:
+                _usage_el(remaining=int(m_left.group(1)), limit=int(m_lim.group(1)) if m_lim else None)
             from openjarvis.speech.tts import TTSResult
 
             return TTSResult(audio=edge_tts_bytes(text), format="mp3", voice_id="edge",
