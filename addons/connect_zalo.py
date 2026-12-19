@@ -26,8 +26,8 @@ TASK = "Jarvis Zalo"
 API = "https://bot-api.zaloplatforms.com/bot{token}/{method}"
 
 
-def api(token: str, method: str, timeout: float = 60, **params) -> dict:
-    r = httpx.post(API.format(token=token, method=method), json=params, timeout=timeout)
+def api(token: str, method: str, http_timeout: float = 60, **params) -> dict:
+    r = httpx.post(API.format(token=token, method=method), json=params, timeout=http_timeout)
     try:
         return r.json()
     except ValueError:
@@ -46,7 +46,11 @@ def main() -> None:
     print("Đang chờ tin nhắn (tối đa 5 phút)...")
     deadline = time.time() + 300
     while time.time() < deadline:
-        res = api(token, "getUpdates", timeout=45, **{"timeout": "30"})
+        try:
+            res = api(token, "getUpdates", http_timeout=45, timeout="30")
+        except Exception:  # network hiccup or long-poll timeout: just wait again
+            time.sleep(2)
+            continue
         result = res.get("result") or {}
         if isinstance(result, list):
             result = result[0] if result else {}

@@ -24,8 +24,8 @@ API = "https://bot-api.zaloplatforms.com/bot{token}/{method}"
 MAX_TEXT = 2000
 
 
-def api(token: str, method: str, timeout: float = 70, **params) -> dict:
-    r = httpx.post(API.format(token=token, method=method), json=params, timeout=timeout)
+def api(token: str, method: str, http_timeout: float = 70, **params) -> dict:
+    r = httpx.post(API.format(token=token, method=method), json=params, timeout=http_timeout)
     try:
         return r.json()
     except ValueError:
@@ -40,7 +40,7 @@ def send(token: str, chat_id: str, text: str) -> None:
 
 def next_message(token: str) -> dict | None:
     """Wait for one incoming event; return its message dict or None on timeout."""
-    res = api(token, "getUpdates", timeout=45, **{"timeout": "30"})
+    res = api(token, "getUpdates", http_timeout=45, timeout="30")
     if not res.get("ok"):
         return None
     result = res.get("result") or {}
@@ -74,7 +74,7 @@ def ensure_model() -> None:
 def main() -> None:
     conf = json.loads(CONF.read_text(encoding="utf-8"))
     token, owner = conf["token"], str(conf["chat_id"])
-    api(token, "deleteWebhook", timeout=20)
+    api(token, "deleteWebhook", http_timeout=20)
     seen: deque = deque(maxlen=200)
     history: list = []
     while True:
@@ -100,7 +100,7 @@ def main() -> None:
             history.clear()
             send(token, owner, "Đã bắt đầu cuộc trò chuyện mới.")
             continue
-        api(token, "sendChatAction", timeout=20, chat_id=owner, action="typing")
+        api(token, "sendChatAction", http_timeout=20, chat_id=owner, action="typing")
         ensure_model()
         answer = ask_jarvis(text, history)
         history.append((text, answer))
