@@ -12,6 +12,7 @@ Turn it off again (back to direct Zalo polling):  connect_relay.py --off
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
@@ -25,8 +26,21 @@ HOME = Path.home() / ".openjarvis"
 CONF = HOME / "zalo.json"
 WORK = HOME / "relay"
 SRC = Path(__file__).resolve().parent / "relay"
-NAME = "jarvis-zalo"
 ZALO = "https://bot-api.zaloplatforms.com/bot{token}/{method}"
+
+
+def relay_name(conf: dict) -> str:
+    """One relay per computer: jarvis-zalo-<computer name>. The first PC keeps 'jarvis-zalo'."""
+    relay = conf.get("relay") or {}
+    if relay.get("name"):
+        return relay["name"]
+    if relay.get("url", "").startswith("https://jarvis-zalo."):
+        return "jarvis-zalo"
+    host = re.sub(r"[^a-z0-9]+", "-", os.environ.get("COMPUTERNAME", "pc").lower()).strip("-")[:40] or "pc"
+    return f"jarvis-zalo-{host}"
+
+
+NAME = "jarvis-zalo"
 
 
 def wrangler(*args: str, capture: bool = False) -> subprocess.CompletedProcess:
@@ -52,12 +66,13 @@ def restart_bot() -> None:
 
 
 def turn_off(conf: dict) -> None:
+    name = relay_name(conf)
     zalo(conf["token"], "deleteWebhook")
     conf.pop("relay", None)
     CONF.write_text(json.dumps(conf), encoding="utf-8")
     restart_bot()
     print("Đã tắt trạm. Bot Zalo quay lại nhận tin trực tiếp (chỉ khi máy bật).")
-    print("Trạm vẫn nằm trên Cloudflare; xóa hẳn bằng: npx wrangler delete jarvis-zalo")
+    print(f"Trạm vẫn nằm trên Cloudflare; xóa hẳn bằng: npx wrangler delete {name}")
 
 
 def main() -> None:
@@ -67,6 +82,8 @@ def main() -> None:
     if "--off" in sys.argv:
         return turn_off(conf)
 
+    global NAME
+    NAME = relay_name(conf)
     WORK.mkdir(parents=True, exist_ok=True)
     for f in ("worker.js", "schema.sql"):
         shutil.copy(SRC / f, WORK / f)
@@ -137,7 +154,7 @@ def main() -> None:
     res = zalo(conf["token"], "setWebhook", url=url + "/zalo", secret_token=keys["ZALO_SECRET"])
     if not res.get("ok"):
         sys.exit(f"Zalo không nhận địa chỉ trạm: {res.get('description') or res}")
-    conf["relay"] = {"url": url, "key": keys["PC_KEY"]}
+    conf["relay"] = {"url": url, "key": keys["PC_KEY"], "name": NAME}
     CONF.write_text(json.dumps(conf), encoding="utf-8")
     restart_bot()
     print(f"\nXong! Trạm đang chạy tại {url}")

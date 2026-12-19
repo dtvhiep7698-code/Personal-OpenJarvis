@@ -137,6 +137,14 @@ def _patch_tts(mod):
                              sample_rate=24000, metadata={"backend": "edge-tts"})
 
     cls.synthesize = synthesize
+    orig_health = getattr(cls, "health", None)
+
+    def health(self, *a, **kw):  # Edge needs no ElevenLabs key
+        if voice_settings().get("engine", "edge") != "elevenlabs":
+            return True
+        return orig_health(self, *a, **kw) if orig_health else True
+
+    cls.health = health
     cls._jarvis_patched = True
 
 
