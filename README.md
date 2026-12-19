@@ -10,7 +10,7 @@ Jarvis-VI turns [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) into a v
 
 | Area | What it does |
 |---|---|
-| **Voice** | Speech-to-text with faster-whisper (CPU int8) and natural speech with ElevenLabs. When the ElevenLabs quota runs out it falls back automatically to free Microsoft Edge neural voices. Picks the headset mic automatically, including when it is plugged in after startup. |
+| **Voice** | Free Microsoft Edge neural voices by default (pick one per language in the HUD), ElevenLabs optional. Speech-to-text with faster-whisper (CPU int8). When the ElevenLabs quota runs out it falls back automatically to free Microsoft Edge neural voices. Picks the headset mic automatically, including when it is plugged in after startup. |
 | **Languages** | Vietnamese, English and Spanish. In AUTO mode Jarvis answers in the language you speak or type, and VI / EN / ES buttons force a language for speech recognition, replies and voice. |
 | **Sci-fi HUD** | A local web interface (FastAPI + Canvas) with an animated core that reacts to the voice, live CPU/GPU/VRAM/RAM readouts, voice input and tool-call badges. Long answers are spoken sentence by sentence, so speech starts in about 2 s. Opens with **Ctrl+Alt+J**. |
 | **Floating orb** | Minimising the HUD leaves an animated, transparent, always-on-top orb in the screen corner. It reacts while Jarvis thinks or speaks. Click to bring Jarvis back, drag to move, right-click to hide. |

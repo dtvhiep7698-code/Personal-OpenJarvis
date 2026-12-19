@@ -126,12 +126,61 @@ class TtsIn(BaseModel):
     lang: str = ""
 
 
+VOICE_CHOICES = {
+    "vi": ["vi-VN-NamMinhNeural", "vi-VN-HoaiMyNeural", "en-US-AndrewMultilingualNeural",
+           "en-US-AvaMultilingualNeural", "en-US-BrianMultilingualNeural", "en-US-EmmaMultilingualNeural"],
+    "en": ["en-US-AndrewNeural", "en-US-BrianNeural", "en-US-ChristopherNeural", "en-US-GuyNeural",
+           "en-US-EricNeural", "en-GB-OliverNeural", "en-US-AvaNeural", "en-US-EmmaNeural",
+           "en-US-JennyNeural", "en-US-AriaNeural", "en-GB-HollieNeural"],
+    "es": ["es-ES-AlvaroNeural", "es-MX-JorgeNeural", "es-ES-ElviraNeural", "es-ES-XimenaNeural", "es-MX-DaliaNeural"],
+}
+
+
+class VoiceIn(BaseModel):
+    engine: str | None = None
+    vi: str | None = None
+    en: str | None = None
+    es: str | None = None
+    rate: str | None = None
+
+
+@app.get("/api/voice")
+def voice_get():
+    import sitecustomize
+
+    return {"settings": sitecustomize.voice_settings(), "choices": VOICE_CHOICES}
+
+
+@app.post("/api/voice")
+def voice_set(body: VoiceIn):
+    import sitecustomize
+
+    s = sitecustomize.voice_settings()
+    for k, v in body.model_dump(exclude_none=True).items():
+        if k == "engine" and v in ("edge", "elevenlabs"):
+            s[k] = v
+        elif k in VOICE_CHOICES and v in VOICE_CHOICES[k]:
+            s[k] = v
+        elif k == "rate" and v in ("-10%", "+0%", "+10%", "+20%"):
+            s[k] = v
+    (HOME / "voice.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+    return s
+
+
 @app.post("/api/tts")
 def tts(body: TtsIn):
     from openjarvis.speech._tts_discovery import get_tts_backend
 
+    import sitecustomize
+
     cfg = _config().speech
     text = body.text[:2500]
+    if sitecustomize.voice_settings().get("engine", "edge") != "elevenlabs":  # Edge: direct, no detour
+        try:
+            return Response(sitecustomize.edge_tts_bytes(text, body.lang if body.lang in LANG_NAMES else ""),
+                            media_type="audio/mpeg", headers={"X-TTS-Engine": "edge-tts"})
+        except Exception as exc:
+            return JSONResponse({"error": type(exc).__name__}, status_code=502)
     try:
         result = get_tts_backend(cfg.tts_backend).synthesize(text, voice_id=cfg.voice_id)
         audio, engine = result.audio, (result.metadata or {}).get("backend", cfg.tts_backend)
@@ -239,6 +288,7 @@ def status():
         "voice": cfg.speech.tts_backend,
         "uptime": int(time.time() - _started),
         "usage": _usage(),
+        "voice_engine": __import__("sitecustomize").voice_settings().get("engine", "edge"),
     }
 
 

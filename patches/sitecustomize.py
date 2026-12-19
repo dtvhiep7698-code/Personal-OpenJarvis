@@ -3,8 +3,9 @@
 # Always on:
 #   * Speed: Gemma 4 "thinks" silently before every answer, which took most of
 #     the response time. Ask LM Studio to skip it (set JARVIS_THINK=1 to keep it).
-#   * Voice fallback: when ElevenLabs fails (e.g. monthly quota used up), speak
-#     with free Microsoft Edge neural voices instead (Vietnamese/English/Spanish).
+#   * Voice: free Microsoft Edge neural voices by default (~/.openjarvis/voice.json
+#     picks the engine and one voice per language). With engine "elevenlabs",
+#     Edge is the fallback when ElevenLabs fails (e.g. monthly quota used up).
 # When JARVIS_MIC is set (start-jarvis.ps1 sets it):
 #   * Microphone: before EVERY recording, re-scan audio devices (so a headset that
 #     connects after Jarvis started is picked up) and use the first preferred mic
@@ -14,6 +15,19 @@ import os
 import re as _re
 
 EDGE_VOICES = {"vi": "vi-VN-NamMinhNeural", "en": "en-US-AndrewNeural", "es": "es-ES-AlvaroNeural"}
+
+
+def voice_settings() -> dict:
+    """{"engine": "edge"|"elevenlabs", "vi": voice, "en": voice, "es": voice, "rate": "+0%"}"""
+    s = {"engine": "edge", **EDGE_VOICES, "rate": "+0%"}
+    try:
+        import json
+        from pathlib import Path
+
+        s.update(json.loads((Path.home() / ".openjarvis" / "voice.json").read_text(encoding="utf-8")))
+    except Exception:
+        pass
+    return s
 _VI_CHARS = _re.compile(r"[ăâđêôơưảãạằẳẵặắầẩẫậấẻẽẹềểễệếỉĩịỏõọồổỗộốờởỡợớủũụừửữựứỳỷỹỵ]", _re.I)
 _ES_HINT = _re.compile(r"[ñ¿¡]|\b(el|la|los|las|que|qué|para|usted|hola|gracias|está|también|hoy|tiempo|cómo|dónde)\b", _re.I)
 
@@ -32,11 +46,13 @@ def edge_tts_bytes(text: str, lang: str = "") -> bytes:
 
     import edge_tts
 
-    voice = EDGE_VOICES.get(lang or guess_lang(text), EDGE_VOICES["en"])
+    vs = voice_settings()
+    lang = lang or guess_lang(text)
+    voice = vs.get(lang) or EDGE_VOICES.get(lang, EDGE_VOICES["en"])
 
     async def run():
         out = []
-        async for ch in edge_tts.Communicate(text, voice).stream():
+        async for ch in edge_tts.Communicate(text, voice, rate=vs.get("rate", "+0%")).stream():
             if ch["type"] == "audio":
                 out.append(ch["data"])
         return b"".join(out)
@@ -105,6 +121,8 @@ def _patch_tts(mod):
 
     def synthesize(self, text, *a, **kw):
         try:
+            if voice_settings().get("engine", "edge") != "elevenlabs":
+                raise RuntimeError("Edge voice selected")
             res = orig(self, text, *a, **kw)
             _usage_el(used_add=len(text))
             return res

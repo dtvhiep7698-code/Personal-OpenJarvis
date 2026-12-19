@@ -76,6 +76,13 @@
   .links { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
   .chip { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; padding: 5px 10px; border: 1px solid var(--line); color: var(--muted); background: rgba(233,184,92,.04); text-transform: uppercase; }
   .chip.on { color: var(--gold-hi); border-color: var(--gold); }
+  #voicePanel { position: absolute; right: 22px; top: 92px; z-index: 5; width: 340px; padding: 14px 16px; background: rgba(12,9,4,.97); border: 1px solid var(--gold); font-family: var(--mono); font-size: 12px; letter-spacing: .06em; color: var(--muted); display: none; box-shadow: 0 0 24px rgba(0,0,0,.6); }
+  #voicePanel.open { display: grid; gap: 10px; }
+  #voicePanel h3 { margin: 0; font-family: var(--head); font-size: 13px; letter-spacing: .14em; color: var(--gold-hi); }
+  #voicePanel label { display: grid; grid-template-columns: 70px 1fr 34px; gap: 8px; align-items: center; text-transform: uppercase; }
+  #voicePanel select { background: #0c0904; color: var(--gold-hi); border: 1px solid var(--line); font: inherit; padding: 4px; }
+  #voicePanel button { padding: 3px 0; }
+  #voicePanel .note { font-size: 11px; line-height: 1.5; text-transform: none; }
   .meters { margin-top: 14px; display: grid; gap: 6px; width: min(420px, 90%); font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .meter { display: grid; grid-template-columns: 150px 1fr auto; align-items: center; gap: 10px; cursor: help; }
   .meter i { height: 6px; border: 1px solid var(--line); background: rgba(233,184,92,.04); position: relative; }
@@ -168,6 +175,7 @@
       <div style="display:flex; gap:8px">
         <div class="langs" id="langs"></div>
         <button id="voiceBtn" class="on" title="Voice on/off">🔊 Voice</button>
+        <button id="voiceSetBtn" title="Voice settings">⚙ Voices</button>
         <button id="newBtn" title="New conversation">New</button>
       </div>
     </div>
@@ -342,12 +350,14 @@ async function refresh() {
       [`Alarms ×${s.alarms}`, s.alarms > 0], [`Reminders ×${s.reminders}`, s.reminders > 0], [`To-dos ×${s.todos}`, s.todos > 0],
     ];
     $("links").innerHTML = chips.map(([t, on]) => `<span class="chip ${on ? "on" : ""}">${t}</span>`).join("");
+    const edge = s.voice_engine !== "elevenlabs";
     const el = s.usage.elevenlabs, left = Math.max(0, el.limit - el.used), pct = el.limit ? left / el.limit * 100 : 0;
     const row = (name, val, p, cls, tip) => `<div class="meter ${cls}" title="${tip}"><span>${name}</span>` +
       `<i><u style="width:${Math.max(0, Math.min(100, p))}%"></u></i><b>${val}</b></div>`;
     $("meters").innerHTML =
+      (edge ? row("Voice · MS Edge", "Free", 100, "", "Free Microsoft Edge neural voice: no credits, no monthly limit.") :
       row("ElevenLabs voice", `${left.toLocaleString("en-US")} / ${el.limit.toLocaleString("en-US")}`, pct,
-          pct < 10 ? "low" : "", "Monthly ElevenLabs credits left (estimated, 1 credit ≈ 1 character). When empty, Jarvis switches to the free Microsoft Edge voice.") +
+          pct < 10 ? "low" : "", "Monthly ElevenLabs credits left (estimated, 1 credit ≈ 1 character). When empty, Jarvis switches to the free Microsoft Edge voice.")) +
       row("Zalo messages", `${s.usage.zalo.sent} this month`, 0, "count", "Messages the Zalo bot sent this month. Zalo limits bot messages per month; the exact number is not published.") +
       row("Local AI (Gemma)", "Unlimited", 100, "", "The language model runs on your own GPU: no tokens, no cost.");
   } catch (e) { $("netdot").classList.add("off"); }
@@ -428,6 +438,35 @@ $("input").addEventListener("keydown", (e) => { if (e.key === "Enter") send($("i
 $("mic").onclick = toggleMic;
 orb.onclick = stopSpeaking;
 $("voiceBtn").onclick = () => { speakOn = !speakOn; $("voiceBtn").classList.toggle("on", speakOn); $("voiceBtn").textContent = speakOn ? "🔊 Voice" : "🔇 Muted"; if (!speakOn) stopSpeaking(); };
+// Voice settings panel
+const SAMPLE = { vi: "Xin chào, tôi là Jarvis. Hôm nay tôi có thể giúp gì cho bạn?",
+                 en: "Hello, I am Jarvis. How can I help you today?",
+                 es: "Hola, soy Jarvis. ¿En qué puedo ayudarte hoy?" };
+async function openVoicePanel() {
+  let p = $("voicePanel");
+  if (p) { p.classList.toggle("open"); return; }
+  const v = await (await fetch("/api/voice")).json();
+  p = document.createElement("div"); p.id = "voicePanel"; p.className = "open";
+  const nice = (id) => id.replace(/Neural$/, "").replace(/^(\w\w-\w\w)-/, "$1 · ").replace("Multilingual", " (multilingual)");
+  const sel = (k) => `<label>${{ vi: "Vietnamese", en: "English", es: "Spanish" }[k]}<select data-k="${k}">` +
+    v.choices[k].map((c) => `<option value="${c}" ${c === v.settings[k] ? "selected" : ""}>${nice(c)}</option>`).join("") +
+    `</select><button data-t="${k}" title="Play a sample">▶</button></label>`;
+  p.innerHTML = `<h3>VOICE SETTINGS</h3>
+    <label>Engine<select data-k="engine"><option value="edge">Microsoft Edge (free)</option>
+      <option value="elevenlabs">ElevenLabs (credits)</option></select><span></span></label>
+    ${sel("vi")}${sel("en")}${sel("es")}
+    <label>Speed<select data-k="rate">${["-10%", "+0%", "+10%", "+20%"].map((r) =>
+      `<option ${r === v.settings.rate ? "selected" : ""}>${r}</option>`).join("")}</select><span></span></label>
+    <div class="note">Saved instantly. Used by the HUD, the voice window and alarms.</div>`;
+  p.querySelector('[data-k="engine"]').value = v.settings.engine;
+  p.querySelectorAll("select").forEach((s) => s.onchange = async () => {
+    await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [s.dataset.k]: s.value }) });
+    refresh();
+  });
+  p.querySelectorAll("button[data-t]").forEach((b) => b.onclick = () => speak(SAMPLE[b.dataset.t], b.dataset.t));
+  document.querySelector(".panel").appendChild(p);
+}
+$("voiceSetBtn").onclick = openVoicePanel;
 $("newBtn").onclick = async () => { await fetch("/api/reset", { method: "POST" }); log.innerHTML = ""; greet(); };
 addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.code === "Space") { e.preventDefault(); toggleMic(); }
