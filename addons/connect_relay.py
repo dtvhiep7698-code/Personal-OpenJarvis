@@ -120,10 +120,10 @@ def main() -> None:
         print(r.stderr[-800:])
         sys.exit("Không cài được khóa bí mật.")
 
-    print("[5/6] Kiểm tra trạm...")
+    print("[5/6] Kiểm tra trạm (lần đầu có thể mất vài phút)...")
     import time
 
-    for _ in range(10):  # secrets take a few seconds to reach the edge
+    for _ in range(50):  # a new workers.dev name and new secrets can take a few minutes
         try:
             if httpx.get(url + "/pull", headers={"Authorization": f"Bearer {keys['PC_KEY']}"}, timeout=20).status_code == 200:
                 break
