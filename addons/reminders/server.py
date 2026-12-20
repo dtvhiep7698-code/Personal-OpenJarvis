@@ -612,7 +612,9 @@ TOOLS = [
         "name": "add_note",
         "description": (
             "Save a to-do item or a note (ghi lại, ghi chú, thêm việc cần làm). "
-            "kind='todo' for tasks, kind='note' for information to keep."
+            "kind='todo' for tasks, kind='note' for information to keep. TASK REMINDERS go here: "
+            "'nhắc tôi mua sữa', 'nhớ gửi báo cáo', 'việc cần làm: gọi thợ sửa ống nước' -> kind='todo' "
+            "(keep any deadline in the text). Not for appointments with a date/time (use add_event)."
         ),
         "inputSchema": {
             "type": "object",
@@ -705,7 +707,10 @@ TOOLS = [
     {
         "name": "add_event",
         "description": (
-            "Add an event to the user's Google Calendar (thêm lịch/sự kiện/cuộc hẹn). "
+            "Add an event to the user's Google Calendar (thêm lịch/sự kiện/cuộc hẹn). EVENT REMINDERS go "
+            "here: anything happening at a date or time such as a meeting, class, exam, appointment, "
+            "birthday, flight ('nhắc tôi họp lúc 3 giờ chiều mai', 'thứ Sáu khám răng 9h'). "
+            "Google Calendar then notifies the user's phone even when the PC is off. "
             "start is local calendar time 'YYYY-MM-DD HH:MM' (24h) or 'YYYY-MM-DD' with "
             "all_day=true. Work out the exact date from today's date yourself."
         ),
@@ -785,7 +790,9 @@ TOOLS = [
     {
         "name": "set_reminder",
         "description": (
-            "Set a reminder or timer (đặt hẹn giờ / nhắc nhở). At the chosen time the "
+            "Set a short timer on THIS computer (hẹn giờ: 'sau 10 phút', 'trong 1 tiếng nữa'). "
+            "Only for alerts within the next few hours; tasks go to add_note(kind='todo') and "
+            "appointments go to add_event. At the chosen time the "
             "computer shows a notification and Jarvis speaks the message aloud. Use "
             "'minutes' for relative times (e.g. 'in 10 minutes' -> 10, 'in 2 hours' -> "
             "120) or 'time' for a clock time in 24h local time, 'HH:MM' (today, or "
